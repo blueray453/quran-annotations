@@ -1,4 +1,4 @@
-# Annotation conventions (v2.0)
+# Annotation conventions (v2.1)
 
 ## Task
 
@@ -140,3 +140,30 @@ Output:
 ```json
 {"67:9":[[{"words":[1],"en":"They will say,"},{"words":[2],"en":"“Yes,"}],[{"words":[3,5],"en":"a warner did come to us,"}],[{"words":[6],"en":"but we denied"},{"words":[7],"en":"and said,"}],[{"words":[8,10],"en":"‘Allah has not sent down"},{"words":[11,12],"en":"anything."}],[{"words":[13,15],"en":"You are only"},{"words":[16,18],"en":"in great error.’”"}]]}
 ```
+
+## Bangla overlay pass (bn)
+
+After an ayah's English annotation passes QA, a second LLM call writes the Bangla
+overlay. Bangla lives in a **separate file** (`annotations/bn/surah-NNN.json`); it
+never re-segments: the phrase list of the English annotation is an input, and the
+output is exactly one Bangla fragment per input phrase, in the same order.
+
+- Bangla script only. No Arabic script and no romanisation inside fragments.
+- The segmentation is fixed. Never merge or split phrases; return one fragment
+  per input phrase, in the same order.
+- Fragments follow Arabic word order (the given phrase sequence). Joined with
+  single spaces they must read as natural Bangla.
+- Put the end-punctuation of the English fragment's slot on the fragment that
+  closes the unit; use “।” for a sentence-final full stop.
+- Respectful honorific pronouns for Allah (তিনি, যিনি, তাঁর, তাঁকে); “আল্লাহ” for الله.
+- Use the word glosses and the English fragments as hints only; render the
+  meaning, do not copy gloss strings mechanically.
+
+### Bangla output contract
+
+Return ONLY one JSON object, no prose, no code fences — one key per requested
+ayah ("surah:ayah"), value = a flat list of strings, one per phrase, in input
+order. `tools/collect.py --lang bn` aligns it positionally against the English
+file and aborts on a count mismatch.
+
+Example (67:1, phrases 1-3): `{"67:1": ["বরকতময়", "তিনি যাঁর হাতে", "রয়েছে সর্বময় কর্তৃত্ব,"]}`
