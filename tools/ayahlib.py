@@ -79,6 +79,20 @@ class Src:
                         self.wbw_en.get(k, '[no gloss]'), self.wbw_bn.get(k, '[no gloss]')))
         return out
 
+    def source_trace(self, s, a):
+        """Return the exact numbered Arabic source words and per-word glosses for an ayah."""
+        return [
+            {'position': w, 'arabic': ar, 'en_wbw': ge, 'bn_wbw': gb}
+            for w, ar, ge, gb in self.words(s, a)
+        ]
+
+    def ayah_references(self, s, a):
+        key = f'{s}:{a}'
+        return {
+            'en_reference': self.tr_en.get(key),
+            'bn_reference': self.tr_bn.get(key),
+        }
+
 
 # Bangla address register of a reference translation (singular addressee / imperatives)
 RESPECTFUL = re.compile(r'আপনি|আপনার|আপনাকে|বলুন|ফেরান|দেখুন')
@@ -127,21 +141,23 @@ def _ctoks(text):
     return {w[:4] for w in re.findall(r'[a-z]{4,}', text.lower()) if w not in _STOP}
 
 
-def meaning_flags(gloss, norm):
-    """Heuristic candidates for dropped / moved / doubled meaning (high recall, modest precision).
-    gloss: {word position: English word-by-word gloss}; norm: normalised clauses (phrases with words + en)."""
-    ph = [p for cl in norm for p in cl]
-    own = [set().union(*[_ctoks(gloss[w]) for w in p['words']]) for p in ph]
-    en = [_ctoks(p['en']) for p in ph]
+def meaning_flags(gloss, chunks):
+    """Heuristic candidates for dropped / moved / doubled meaning in flat chunks.
+
+    gloss: {word position: English word-by-word gloss}; chunks: ordered
+    [{words: [...], en: ...}, ...]. These flags are review hints, not hard linguistic rules.
+    """
+    own = [set().union(*[_ctoks(gloss.get(w, '')) for w in p['words']]) for p in chunks]
+    en = [_ctoks(p.get('en', '')) for p in chunks]
     out = []
-    for i, p in enumerate(ph):
-        span = f'words {p["words"][0]}-{p["words"][-1]}'
+    for i, p in enumerate(chunks):
+        span = f"words {p['words'][0]}-{p['words'][-1]}"
         if own[i] and not en[i]:
-            out.append(f'dropped? {span} "{p["en"]}" carries none of the meaning of its words')
+            out.append(f'dropped? {span} "{p.get("en", "")}" carries none of the meaning of its words')
         for j in (i - 1, i + 1):
-            if 0 <= j < len(ph) and (en[i] & own[j]) - own[i]:
-                out.append(f'moved/doubled? {span} "{p["en"]}" contains meaning of the neighbouring phrase '
-                           f'"{ph[j]["en"]}" (words {ph[j]["words"][0]}-{ph[j]["words"][-1]})')
+            if 0 <= j < len(chunks) and (en[i] & own[j]) - own[i]:
+                out.append(f'moved/doubled? {span} "{p.get("en", "")}" contains meaning of the neighbouring chunk '
+                           f'"{chunks[j].get("en", "")}" (words {chunks[j]["words"][0]}-{chunks[j]["words"][-1]})')
     return list(dict.fromkeys(out))
 
 
@@ -153,6 +169,66 @@ def _has(rng, text):
 BENGALI = [('\u0980', '\u09FF')]
 ARABIC = [('\u0600', '\u06FF'), ('\u0750', '\u077F'), ('\u08A0', '\u08FF'),
           ('\uFB50', '\uFDFF'), ('\uFE70', '\uFEFF')]
+
+# The project's preferred English/Bangla religious terminology. These are hard output rules,
+# not style suggestions, because the user explicitly requires Islamic terms grounded in Arabic.
+FORBIDDEN_EN_TERMS = re.compile(r"\b(?:god|gods|lord|lords|lordship|deity|deities)\b", re.I)
+FORBIDDEN_BN_TERMS = re.compile(r"ঈশ্বর|প্রভু|খোদা")
+
+# High-confidence syntactic warning patterns only. These produce review hints, never hard QA
+# failures; Arabic word-position coverage remains the structural source of truth.
+_STANDALONE_DEPENDENTS = {
+    'if', 'when', 'and', 'or', 'then', 'of', 'to', 'from', 'for', 'with', 'in', 'on',
+    'at', 'by', 'that', 'who', 'which', 'because', 'although', 'unless', 'after', 'before',
+}
+_TRAILING_DEPENDENTS = {
+    'if', 'when', 'of', 'to', 'from', 'for', 'with', 'that', 'because', 'although',
+    'unless', 'and', 'or',
+}
+
+
+def terminology_flags(en, bn=None):
+    """Return user-preference terminology violations for translation fragments."""
+    out = []
+    if isinstance(en, str):
+        hits = sorted({m.group(0) for m in FORBIDDEN_EN_TERMS.finditer(en)}, key=str.lower)
+        if hits:
+            out.append('English uses prohibited generic religious term(s): ' + ', '.join(hits)
+                       + '; use Allah / Rabb / ilah according to the Arabic source')
+    if isinstance(bn, str):
+        hits = sorted(set(FORBIDDEN_BN_TERMS.findall(bn)))
+        if hits:
+            out.append('Bangla uses prohibited religious term(s): ' + ', '.join(hits)
+                       + '; use আল্লাহ / রব / ইলাহ according to the Arabic source')
+    return out
+
+
+def syntactic_review_flags(chunks):
+    """Conservative hints for potentially broken phrase fragments.
+
+    This intentionally avoids word-by-word gloss overlap: that older heuristic falsely marked
+    many context-dependent fragments as dropped meaning. Every item here is a review candidate,
+    not a claim of semantic error.
+    """
+    out = []
+    for i, chunk in enumerate(chunks):
+        text = re.sub(r"^[\W_]+|[\W_]+$", '', (chunk.get('en') or '').strip().lower())
+        tokens = re.findall(r"[a-z]+(?:['’][a-z]+)?", text)
+        span = chunk.get('words') or []
+        label = f"chunk {i + 1} words {span[0]}-{span[-1]}" if span else f'chunk {i + 1}'
+        standalone = len(tokens) == 1 and tokens[0] in _STANDALONE_DEPENDENTS
+        if standalone:
+            out.append(f'{label}: standalone dependent/function word {tokens[0]!r}; check whether it belongs with the smallest required neighbouring unit')
+        elif tokens and tokens[-1] in _TRAILING_DEPENDENTS:
+            out.append(f'{label}: fragment ends with dependent word {tokens[-1]!r}; check boundary with next chunk')
+        if re.search(r"\b(?:then )?if is\b|\bso that if (?:errs|is)\b", text):
+            out.append(f'{label}: likely broken conditional construction; review subject/predicate grouping')
+        # Only flag lexical linking verbs whose complement is predictably missing. Generic
+        # copular endings such as "Blessed is" can be valid in an Arabic-aligned fragment.
+        if re.search(r"\b(?:becomes?|became|seems?|remains?)\s*$", text):
+            out.append(f'{label}: fragment ends with a linking verb; check whether its required complement was split off')
+    return list(dict.fromkeys(out))
+
 
 
 def expand_words(w):
@@ -197,48 +273,65 @@ def align_phrase(ar, src_words, start, min_ratio=0.85):
     return list(range(start, j + 1))
 
 
-MAX_PHRASE_WORDS = 0   # 0 = no limit (long phrases are allowed when the meaning needs them)
+MAX_PHRASE_WORDS = 0   # soft review guidance is preferred; do not hard-split valid Arabic units
 
 
-def normalise(clauses, n_words, need_bn=True, max_phrase_words=MAX_PHRASE_WORDS, src_words=None):
-    """Validate one ayah's raw clauses (list of list of {words,en,bn}).
-    Returns (errors, normalised_clauses) where words are full lists."""
+def normalise(chunks, n_words, need_bn=True, max_phrase_words=MAX_PHRASE_WORDS, src_words=None):
+    """Validate one ayah's flat list of {words,en,bn} chunks (legacy {ar,en,bn} accepted).
+
+    New model output supplies 1-based source-word ranges. Returns
+    (errors, [{words: [...], en: ..., bn: ...}, ...]). `max_phrase_words` remains as an
+    optional strict fence for callers that explicitly request it; the normal pipeline uses 0.
+    """
     errs, out, expect = [], [], 1
-    if not isinstance(clauses, list) or not clauses:
-        return ['no clauses'], []
-    for ci, cl in enumerate(clauses):
-        if not isinstance(cl, list) or not cl:
-            errs.append(f'clause {ci} empty / not a list')
-            continue
-        ph_out = []
-        for pi, ph in enumerate(cl):
-            try:
-                if isinstance(ph.get('ar'), str) and src_words is not None:
-                    w = align_phrase(ph['ar'], src_words, expect)       # preferred: derive positions
-                else:
-                    w = expand_words(ph.get('words'))                   # legacy: explicit range
-            except (ValueError, AttributeError) as e:
-                errs.append(f'clause {ci} phrase {pi}: {e}')
-                return errs, out          # later phrases would only cascade
-            if max_phrase_words and len(w) > max_phrase_words:
-                errs.append(f'clause {ci} phrase {pi}: {len(w)} words ({w[0]}-{w[-1]}), maximum is {max_phrase_words}; split it')
-            if w[0] != expect:
-                errs.append(f'clause {ci} phrase {pi}: starts at word {w[0]}, expected {expect} (gap/overlap)')
-            expect = w[-1] + 1
-            en, bn = ph.get('en'), ph.get('bn')
-            if not isinstance(en, str) or not en.strip():
-                errs.append(f'clause {ci} phrase {pi}: empty en')
-            elif _has(ARABIC, en) or _has(BENGALI, en):
-                errs.append(f'clause {ci} phrase {pi}: en contains Arabic/Bengali script')
-            if need_bn:
-                if not isinstance(bn, str) or not bn.strip():
-                    errs.append(f'clause {ci} phrase {pi}: empty bn')
-                elif not _has(BENGALI, bn):
-                    errs.append(f'clause {ci} phrase {pi}: bn lacks Bengali script')
-                elif _has(ARABIC, bn):
-                    errs.append(f'clause {ci} phrase {pi}: bn contains Arabic script')
-            ph_out.append({'words': w, 'en': en, 'bn': bn})
-        out.append(ph_out)
+    if not isinstance(chunks, list) or not chunks:
+        return ['no chunks (expected a non-empty flat list)'], []
+    for ci, chunk in enumerate(chunks):
+        if not isinstance(chunk, dict):
+            errs.append(f'chunk {ci + 1}: expected an object')
+            return errs, out
+        try:
+            if isinstance(chunk.get('words'), list):
+                # New contract: model returns source positions, not a copied Arabic string.
+                # This avoids orthographic/diacritic transcription errors entirely.
+                w = expand_words(chunk['words'])
+            elif src_words is not None:
+                # Backward compatibility for older raw replies that used `ar` copies.
+                if not isinstance(chunk.get('ar'), str) or not chunk['ar'].strip():
+                    raise ValueError('missing `words` positions (new contract) or legacy Arabic copy in `ar`')
+                w = align_phrase(chunk['ar'], src_words, expect)
+                exact_source = ' '.join(src_words[pos - 1][2] for pos in w)
+                if clean_ar(chunk['ar']) != exact_source:
+                    raise ValueError(f'legacy Arabic copy is not exact for words {w[0]}-{w[-1]}; '
+                                     f'copy source spelling and marks exactly: {exact_source!r}')
+            else:
+                w = expand_words(chunk.get('words'))
+            if w[0] < 1 or w[-1] > n_words:
+                raise ValueError(f'word range {w[0]}-{w[-1]} is outside ayah bounds 1-{n_words}')
+        except (ValueError, AttributeError) as e:
+            errs.append(f'chunk {ci + 1}: {e}')
+            return errs, out
+        if max_phrase_words and len(w) > max_phrase_words:
+            errs.append(f'chunk {ci + 1}: {len(w)} words ({w[0]}-{w[-1]}), maximum is {max_phrase_words}; review/split if linguistically valid')
+        if w[0] != expect:
+            errs.append(f'chunk {ci + 1}: starts at word {w[0]}, expected {expect} (gap/overlap/reordering)')
+        expect = w[-1] + 1
+        en, bn = chunk.get('en'), chunk.get('bn')
+        if not isinstance(en, str) or not en.strip():
+            errs.append(f'chunk {ci + 1}: empty en')
+        elif _has(ARABIC, en) or _has(BENGALI, en):
+            errs.append(f'chunk {ci + 1}: en contains Arabic/Bengali script')
+        if need_bn:
+            if not isinstance(bn, str) or not bn.strip():
+                errs.append(f'chunk {ci + 1}: empty bn')
+            elif not _has(BENGALI, bn):
+                errs.append(f'chunk {ci + 1}: bn lacks Bengali script')
+            elif _has(ARABIC, bn):
+                errs.append(f'chunk {ci + 1}: bn contains Arabic script')
+        for term_issue in terminology_flags(en if isinstance(en, str) else '',
+                                            bn if need_bn and isinstance(bn, str) else None):
+            errs.append(f'chunk {ci + 1}: {term_issue}')
+        out.append({'words': w, 'en': en, 'bn': bn})
     if expect != n_words + 1:
         errs.append(f'tiling ends at word {expect - 1}, ayah has {n_words} words')
     return errs, out

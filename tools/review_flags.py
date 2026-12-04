@@ -1,79 +1,110 @@
 #!/usr/bin/env python3
-"""tools/review_flags.py — heuristic review list for LLM annotations (never blocks anything).
+"""Create conservative phrase-integrity and terminology review candidates.
 
-  python3 tools/review_flags.py --annotations-dir runs/pilot1/annotations --out runs/pilot1/review_flags.md
-
-Per surah: granularity numbers (compare with the Al-Mulk prototype: 1.56 words/phrase,
-3.87 words/clause, 2.5 phrases/clause, ~9% one-phrase clauses, ~65% of clause ends also chunker ends).
-Per ayah, candidates a human should look at first (a meaning said twice with different words, e.g. 2:255 words
-45-47, is not detectable this way - it needs a reviewer):
-  register  Bangla address register differs from the Bangla reference translation (আপনি/…ুন vs তুমি/বল)
-  dropped? / moved/doubled?  a phrase whose English carries none of its words' meaning, or contains the meaning of
-            a neighbouring phrase (checked against the English word-by-word glosses; about half are real)
-These are heuristics: expect some false alarms; they exist to order the review queue.
+Chunk-size numbers are descriptive only. The old word-overlap `meaning_flags` heuristic is
+intentionally retired because it mislabeled valid context-dependent fragments as missing
+meaning. Structural coverage remains a hard QA rule; these linguistic flags are review hints.
 """
-import argparse, glob, os, re, sys
+import argparse
+import glob
+import os
+import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ayahlib import ROOT, Src, load_json, meaning_flags, RESPECTFUL, PLAIN  # noqa: E402
+from ayahlib import (ROOT, Src, load_json, syntactic_review_flags, terminology_flags,
+                     RESPECTFUL, PLAIN)  # noqa: E402
 
-def load_ends():
-    ends = {}
-    with open(os.path.join(ROOT, 'sources/chunker/quranic-treebank-0.4-chunks.tsv'), encoding='utf-8') as f:
-        next(f)
-        for ln in f:
-            c = ln.rstrip('\n').split('\t')
-            if len(c) >= 9 and c[8] == '1':
-                ends.setdefault((int(c[0]), int(c[1])), set()).add(int(c[2]))
-    return ends
+
+def chunks_of(entry):
+    if 'chunks' in entry:
+        return entry['chunks']
+    return [p for clause in entry.get('clauses', []) for p in clause.get('phrases', [])]
+
+
+def source_text(src, surah, ayah, words):
+    wanted = set(words or [])
+    return ' '.join(ar for w, ar, _, _ in src.words(surah, ayah) if w in wanted)
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--annotations-dir', default=os.path.join(ROOT, 'annotations'))
-    ap.add_argument('--out')
-    args = ap.parse_args()
-    src, ends = Src(), load_ends()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--annotations-dir', default=os.path.join(ROOT, 'annotations'))
+    parser.add_argument('--out')
+    args = parser.parse_args()
+    src = Src()
     summary, flags = [], []
+
     for path in sorted(glob.glob(os.path.join(args.annotations_dir, 'surah-*.json'))):
-        s = int(os.path.basename(path)[6:9])
+        surah = int(os.path.basename(path)[6:9])
         en = load_json(path)['ayahs']
-        bnp = os.path.join(args.annotations_dir, 'bn', os.path.basename(path))
-        bn = load_json(bnp)['ayahs'] if os.path.exists(bnp) else {}
-        W = P = C = one = agree = n_cl = 0
-        for a, v in sorted(en.items(), key=lambda kv: int(kv[0])):
-            key = f'{s}:{a}'
-            cls = v['clauses']
-            ph = [p for c in cls for p in c['phrases']]
-            W += sum(len(p['words']) for p in ph); P += len(ph); C += len(cls)
-            one += sum(1 for c in cls if len(c['phrases']) == 1)
-            ce = ends.get((s, int(a)), set())
-            n_cl += len(cls); agree += sum(1 for c in cls if c['words'][-1] in ce)
-            why = []
-            gloss = {w: ge for w, ar, ge, gb in src.words(s, int(a))}
-            why += meaning_flags(gloss, [[{'words': p['words'], 'en': p['en']} for p in c['phrases']] for c in cls])
-            if a in bn:                                             # Bangla register
-                ref = src.tr_bn.get(key, '')
-                mod = ' '.join(p['bn'] for c in bn[a]['clauses'] for p in c['phrases'])
-                r_resp, r_plain = bool(RESPECTFUL.search(ref)), bool(PLAIN.search(ref))
-                m_resp, m_plain = bool(RESPECTFUL.search(mod)), bool(PLAIN.search(mod))
-                if r_resp and not r_plain and m_plain:
-                    why.append('register: reference is respectful (আপনি/…ুন) but fragments use তুমি/বল forms')
-                elif r_plain and not r_resp and m_resp:
-                    why.append('register: reference uses তুমি/বল but fragments are respectful (আপনি/…ুন)')
-            if why:
-                flags.append((key, why))
-        summary.append(f'| {s} | {len(en)} | {W / P:.2f} | {W / C:.2f} | {P / C:.2f} | {one / C:.0%} | {agree / n_cl:.0%} |')
-    out = ['# Review flags (heuristics)', '',
-           '| surah | ayahs | words/phrase | words/clause | phrases/clause | one-phrase clauses | clause ends also chunker ends |',
-           '| --- | --- | --- | --- | --- | --- | --- |',
-           '| *Mulk prototype* | 30 | 1.56 | 3.87 | 2.48 | 9% | 65% |'] + summary + ['']
-    out += [f'## {len(flags)} ayah(s) to look at first', ''] + [f'- **{k}** — ' + ' · '.join(w) for k, w in flags]
-    text = '\n'.join(out)
-    print(text)
+        bn_path = os.path.join(args.annotations_dir, 'bn', os.path.basename(path))
+        bn = load_json(bn_path)['ayahs'] if os.path.exists(bn_path) else {}
+        total_words = total_chunks = 0
+        size_counts = {}
+        for ayah, entry in sorted(en.items(), key=lambda kv: int(kv[0])):
+            a = int(ayah)
+            key = f'{surah}:{ayah}'
+            chunks = chunks_of(entry)
+            total_words += sum(len(c['words']) for c in chunks)
+            total_chunks += len(chunks)
+            for chunk in chunks:
+                size_counts[len(chunk['words'])] = size_counts.get(len(chunk['words']), 0) + 1
+
+            reasons = []
+            for reason in syntactic_review_flags(chunks):
+                reasons.append(reason)
+            for i, chunk in enumerate(chunks, 1):
+                for issue in terminology_flags(chunk.get('en', ''), None):
+                    reasons.append(f'chunk {i}: {issue}')
+            if ayah in bn:
+                bn_chunks = chunks_of(bn[ayah])
+                for i, chunk in enumerate(bn_chunks, 1):
+                    for issue in terminology_flags('', chunk.get('bn', '')):
+                        reasons.append(f'Bangla chunk {i}: {issue}')
+                ref = src.tr_bn.get(key, '') or ''
+                bn_text = ' '.join(chunk.get('bn', '') for chunk in bn_chunks)
+                ref_respectful, ref_plain = bool(RESPECTFUL.search(ref)), bool(PLAIN.search(ref))
+                model_respectful, model_plain = bool(RESPECTFUL.search(bn_text)), bool(PLAIN.search(bn_text))
+                if ref_respectful and not ref_plain and model_plain:
+                    reasons.append('register: reference is respectful (আপনি/…ুন) but fragments use তুমি/বল forms')
+                elif ref_plain and not ref_respectful and model_respectful:
+                    reasons.append('register: reference uses তুমি/বল but fragments are respectful (আপনি/…ুন)')
+
+            if reasons:
+                chunks_by_index = []
+                for i, reason in enumerate(reasons, 1):
+                    chunks_by_index.append(f'  - {reason}')
+                flags.append((key, chunks_by_index))
+
+        mean = total_words / total_chunks if total_chunks else 0
+        one_share = size_counts.get(1, 0) / total_chunks if total_chunks else 0
+        two_share = size_counts.get(2, 0) / total_chunks if total_chunks else 0
+        over_four = sum(n for size, n in size_counts.items() if size > 4) / total_chunks if total_chunks else 0
+        summary.append(f'| {surah} | {len(en)} | {mean:.2f} | {one_share:.0%} | {two_share:.0%} | {over_four:.0%} |')
+
+    lines = [
+        '# Phrase integrity review candidates', '',
+        'These are conservative review hints, not automatic errors. The previous word-overlap '
+        'meaning heuristic has been retired because it flagged valid elliptical/context-dependent '
+        'fragments as dropped meaning. Structural QA checks exact Arabic word coverage separately.', '',
+        '| surah | ayahs | words/chunk | one-word chunks | two-word chunks | >4-word chunks |',
+        '| --- | ---: | ---: | ---: | ---: | ---: |',
+    ] + summary
+    lines += ['', f'## {len(flags)} ayah(s) with phrase-integrity / terminology candidates', '']
+    for key, reasons in flags:
+        lines.append(f'- **{key}**')
+        lines.extend(reasons)
+    lines += ['', '## Interpretation', '',
+              '- A standalone function word or a fragment ending in a dependent connector is a boundary-review candidate, not necessarily a mistake.',
+              '- A chunk may be elliptical because translation fragments align to Arabic spans; it need not be a complete sentence.',
+              '- Do not split or merge mechanically to achieve a target average chunk length.',
+              '- English terminology must use Allah / Rabb / ilah according to the Arabic; Bangla must use আল্লাহ / রব / ইলাহ.']
+    report = '\n'.join(lines)
+    print(report)
     if args.out:
         os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
-        open(args.out, 'w', encoding='utf-8').write(text + '\n')
+        with open(args.out, 'w', encoding='utf-8') as fh:
+            fh.write(report + '\n')
 
 
 if __name__ == '__main__':

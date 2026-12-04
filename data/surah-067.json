@@ -1,7 +1,7 @@
 {
   "surah": 67,
   "generated_by": "build.py",
-  "built_at": "2026-11-14T10:47:28",
+  "built_at": "2026-11-15T06:06:12",
   "provenance": {
     "annotations": "annotations/surah-067.json",
     "text": "sources/text/indopak.json",
@@ -13,8 +13,9 @@
   "counts": {
     "ayahs": 30,
     "words": 333,
-    "clauses": 86,
-    "phrases": 213
+    "chunks": 213,
+    "phrases": 213,
+    "legacy_clauses": 0
   },
   "ayahs": [
     {
@@ -105,98 +106,65 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:1:1",
           "words": [
-            1,
-            2,
-            3,
-            4
+            1
           ],
-          "en": "Blessed is He in whose hand is the dominion,",
+          "en": "Blessed is",
           "audio": {
             "start_ms": 0,
-            "end_ms": 3520
-          },
-          "phrases": [
-            {
-              "id": "67:1:1.1",
-              "words": [
-                1
-              ],
-              "en": "Blessed is",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 920
-              }
-            },
-            {
-              "id": "67:1:1.2",
-              "words": [
-                2,
-                3
-              ],
-              "en": "He in whose hand",
-              "audio": {
-                "start_ms": 1210,
-                "end_ms": 2640
-              }
-            },
-            {
-              "id": "67:1:1.3",
-              "words": [
-                4
-              ],
-              "en": "is the dominion,",
-              "audio": {
-                "start_ms": 2960,
-                "end_ms": 3520
-              }
-            }
-          ]
+            "end_ms": 920
+          }
         },
         {
           "id": "67:1:2",
           "words": [
-            5,
+            2,
+            3
+          ],
+          "en": "He in whose hand",
+          "audio": {
+            "start_ms": 1210,
+            "end_ms": 2640
+          }
+        },
+        {
+          "id": "67:1:3",
+          "words": [
+            4
+          ],
+          "en": "is the dominion,",
+          "audio": {
+            "start_ms": 2960,
+            "end_ms": 3520
+          }
+        },
+        {
+          "id": "67:1:4",
+          "words": [
+            5
+          ],
+          "en": "and He is",
+          "audio": {
+            "start_ms": 3640,
+            "end_ms": 4120
+          }
+        },
+        {
+          "id": "67:1:5",
+          "words": [
             6,
             7,
             8,
             9
           ],
-          "en": "and He is capable of all things.",
+          "en": "capable of all things.",
           "audio": {
-            "start_ms": 3640,
+            "start_ms": 4280,
             "end_ms": 10810
-          },
-          "phrases": [
-            {
-              "id": "67:1:2.1",
-              "words": [
-                5
-              ],
-              "en": "and He is",
-              "audio": {
-                "start_ms": 3640,
-                "end_ms": 4120
-              }
-            },
-            {
-              "id": "67:1:2.2",
-              "words": [
-                6,
-                7,
-                8,
-                9
-              ],
-              "en": "capable of all things.",
-              "audio": {
-                "start_ms": 4280,
-                "end_ms": 10810
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -306,164 +274,117 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:2:1",
           "words": [
-            1,
-            2,
-            3,
-            4
+            1
           ],
-          "en": "The One who created death and life",
+          "en": "The One who",
           "audio": {
             "start_ms": 0,
-            "end_ms": 3480
-          },
-          "phrases": [
-            {
-              "id": "67:2:1.1",
-              "words": [
-                1
-              ],
-              "en": "The One who",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 70
-              }
-            },
-            {
-              "id": "67:2:1.2",
-              "words": [
-                2
-              ],
-              "en": "created",
-              "audio": {
-                "start_ms": 930,
-                "end_ms": 1030
-              }
-            },
-            {
-              "id": "67:2:1.3",
-              "words": [
-                3
-              ],
-              "en": "death",
-              "audio": {
-                "start_ms": 1840,
-                "end_ms": 2280
-              }
-            },
-            {
-              "id": "67:2:1.4",
-              "words": [
-                4
-              ],
-              "en": "and life",
-              "audio": {
-                "start_ms": 2440,
-                "end_ms": 3480
-              }
-            }
-          ]
+            "end_ms": 70
+          }
         },
         {
           "id": "67:2:2",
           "words": [
-            5,
-            6,
-            7,
-            8
+            2
           ],
-          "en": "to test you as to which of you is best in deed,",
+          "en": "created",
           "audio": {
-            "start_ms": 3720,
-            "end_ms": 7480
-          },
-          "phrases": [
-            {
-              "id": "67:2:2.1",
-              "words": [
-                5
-              ],
-              "en": "to test you",
-              "audio": {
-                "start_ms": 3720,
-                "end_ms": 4800
-              }
-            },
-            {
-              "id": "67:2:2.2",
-              "words": [
-                6
-              ],
-              "en": "as to which of you",
-              "audio": {
-                "start_ms": 5080,
-                "end_ms": 5800
-              }
-            },
-            {
-              "id": "67:2:2.3",
-              "words": [
-                7,
-                8
-              ],
-              "en": "is best in deed,",
-              "audio": {
-                "start_ms": 6520,
-                "end_ms": 7480
-              }
-            }
-          ]
+            "start_ms": 930,
+            "end_ms": 1030
+          }
         },
         {
           "id": "67:2:3",
           "words": [
-            9,
-            10,
-            11
+            3
           ],
-          "en": "and He is the Almighty, the Forgiving.",
+          "en": "death",
+          "audio": {
+            "start_ms": 1840,
+            "end_ms": 2280
+          }
+        },
+        {
+          "id": "67:2:4",
+          "words": [
+            4
+          ],
+          "en": "and life",
+          "audio": {
+            "start_ms": 2440,
+            "end_ms": 3480
+          }
+        },
+        {
+          "id": "67:2:5",
+          "words": [
+            5
+          ],
+          "en": "to test you",
+          "audio": {
+            "start_ms": 3720,
+            "end_ms": 4800
+          }
+        },
+        {
+          "id": "67:2:6",
+          "words": [
+            6
+          ],
+          "en": "as to which of you",
+          "audio": {
+            "start_ms": 5080,
+            "end_ms": 5800
+          }
+        },
+        {
+          "id": "67:2:7",
+          "words": [
+            7,
+            8
+          ],
+          "en": "is best in deed,",
+          "audio": {
+            "start_ms": 6520,
+            "end_ms": 7480
+          }
+        },
+        {
+          "id": "67:2:8",
+          "words": [
+            9
+          ],
+          "en": "and He is",
           "audio": {
             "start_ms": 8280,
+            "end_ms": 8800
+          }
+        },
+        {
+          "id": "67:2:9",
+          "words": [
+            10
+          ],
+          "en": "the Almighty,",
+          "audio": {
+            "start_ms": 9370,
+            "end_ms": 9470
+          }
+        },
+        {
+          "id": "67:2:10",
+          "words": [
+            11
+          ],
+          "en": "the Forgiving.",
+          "audio": {
+            "start_ms": 10200,
             "end_ms": 13960
-          },
-          "phrases": [
-            {
-              "id": "67:2:3.1",
-              "words": [
-                9
-              ],
-              "en": "and He is",
-              "audio": {
-                "start_ms": 8280,
-                "end_ms": 8800
-              }
-            },
-            {
-              "id": "67:2:3.2",
-              "words": [
-                10
-              ],
-              "en": "the Almighty,",
-              "audio": {
-                "start_ms": 9370,
-                "end_ms": 9470
-              }
-            },
-            {
-              "id": "67:2:3.3",
-              "words": [
-                11
-              ],
-              "en": "the Forgiving.",
-              "audio": {
-                "start_ms": 10200,
-                "end_ms": 13960
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -636,200 +557,134 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:3:1",
           "words": [
-            1,
-            2,
-            3,
-            4,
-            5
+            1
           ],
-          "en": "The One who created seven heavens in layers.",
+          "en": "The One who",
           "audio": {
             "start_ms": 0,
-            "end_ms": 5080
-          },
-          "phrases": [
-            {
-              "id": "67:3:1.1",
-              "words": [
-                1
-              ],
-              "en": "The One who",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 70
-              }
-            },
-            {
-              "id": "67:3:1.2",
-              "words": [
-                2
-              ],
-              "en": "created",
-              "audio": {
-                "start_ms": 890,
-                "end_ms": 990
-              }
-            },
-            {
-              "id": "67:3:1.3",
-              "words": [
-                3,
-                4
-              ],
-              "en": "seven heavens",
-              "audio": {
-                "start_ms": 1600,
-                "end_ms": 3240
-              }
-            },
-            {
-              "id": "67:3:1.4",
-              "words": [
-                5
-              ],
-              "en": "in layers.",
-              "audio": {
-                "start_ms": 4200,
-                "end_ms": 5080
-              }
-            }
-          ]
+            "end_ms": 70
+          }
         },
         {
           "id": "67:3:2",
           "words": [
-            6,
-            7,
-            8,
-            9,
-            10,
-            11,
-            12
+            2
           ],
-          "en": "You do not see in the creation of the Most Merciful any inconsistency.",
+          "en": "created",
           "audio": {
-            "start_ms": 6090,
-            "end_ms": 11640
-          },
-          "phrases": [
-            {
-              "id": "67:3:2.1",
-              "words": [
-                6,
-                7
-              ],
-              "en": "You do not see",
-              "audio": {
-                "start_ms": 6090,
-                "end_ms": 6600
-              }
-            },
-            {
-              "id": "67:3:2.2",
-              "words": [
-                8,
-                9,
-                10
-              ],
-              "en": "in the creation of the Most Merciful",
-              "audio": {
-                "start_ms": 7170,
-                "end_ms": 9360
-              }
-            },
-            {
-              "id": "67:3:2.3",
-              "words": [
-                11,
-                12
-              ],
-              "en": "any inconsistency.",
-              "audio": {
-                "start_ms": 9530,
-                "end_ms": 11640
-              }
-            }
-          ]
+            "start_ms": 890,
+            "end_ms": 990
+          }
         },
         {
           "id": "67:3:3",
           "words": [
-            13,
-            14
+            3,
+            4
           ],
-          "en": "So return your vision.",
+          "en": "seven heavens",
           "audio": {
-            "start_ms": 12120,
-            "end_ms": 13720
-          },
-          "phrases": [
-            {
-              "id": "67:3:3.1",
-              "words": [
-                13
-              ],
-              "en": "So return",
-              "audio": {
-                "start_ms": 12120,
-                "end_ms": 13000
-              }
-            },
-            {
-              "id": "67:3:3.2",
-              "words": [
-                14
-              ],
-              "en": "your vision.",
-              "audio": {
-                "start_ms": 13200,
-                "end_ms": 13720
-              }
-            }
-          ]
+            "start_ms": 1600,
+            "end_ms": 3240
+          }
         },
         {
           "id": "67:3:4",
           "words": [
+            5
+          ],
+          "en": "in layers.",
+          "audio": {
+            "start_ms": 4200,
+            "end_ms": 5080
+          }
+        },
+        {
+          "id": "67:3:5",
+          "words": [
+            6,
+            7
+          ],
+          "en": "You do not see",
+          "audio": {
+            "start_ms": 6090,
+            "end_ms": 6600
+          }
+        },
+        {
+          "id": "67:3:6",
+          "words": [
+            8,
+            9,
+            10
+          ],
+          "en": "in the creation of the Most Merciful",
+          "audio": {
+            "start_ms": 7170,
+            "end_ms": 9360
+          }
+        },
+        {
+          "id": "67:3:7",
+          "words": [
+            11,
+            12
+          ],
+          "en": "any inconsistency.",
+          "audio": {
+            "start_ms": 9530,
+            "end_ms": 11640
+          }
+        },
+        {
+          "id": "67:3:8",
+          "words": [
+            13
+          ],
+          "en": "So return",
+          "audio": {
+            "start_ms": 12120,
+            "end_ms": 13000
+          }
+        },
+        {
+          "id": "67:3:9",
+          "words": [
+            14
+          ],
+          "en": "your vision.",
+          "audio": {
+            "start_ms": 13200,
+            "end_ms": 13720
+          }
+        },
+        {
+          "id": "67:3:10",
+          "words": [
             15,
-            16,
+            16
+          ],
+          "en": "Do you see",
+          "audio": {
+            "start_ms": 13880,
+            "end_ms": 14320
+          }
+        },
+        {
+          "id": "67:3:11",
+          "words": [
             17,
             18
           ],
-          "en": "Do you see any breaks?",
+          "en": "any breaks?",
           "audio": {
-            "start_ms": 13880,
+            "start_ms": 14890,
             "end_ms": 19080
-          },
-          "phrases": [
-            {
-              "id": "67:3:4.1",
-              "words": [
-                15,
-                16
-              ],
-              "en": "Do you see",
-              "audio": {
-                "start_ms": 13880,
-                "end_ms": 14320
-              }
-            },
-            {
-              "id": "67:3:4.2",
-              "words": [
-                17,
-                18
-              ],
-              "en": "any breaks?",
-              "audio": {
-                "start_ms": 14890,
-                "end_ms": 19080
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -930,120 +785,86 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:4:1",
           "words": [
-            1,
-            2,
-            3,
-            4
+            1
           ],
-          "en": "Then return your vision twice more.",
+          "en": "Then",
           "audio": {
             "start_ms": 0,
-            "end_ms": 4080
-          },
-          "phrases": [
-            {
-              "id": "67:4:1.1",
-              "words": [
-                1
-              ],
-              "en": "Then",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 1160
-              }
-            },
-            {
-              "id": "67:4:1.2",
-              "words": [
-                2,
-                3
-              ],
-              "en": "return your vision",
-              "audio": {
-                "start_ms": 1360,
-                "end_ms": 2880
-              }
-            },
-            {
-              "id": "67:4:1.3",
-              "words": [
-                4
-              ],
-              "en": "twice more.",
-              "audio": {
-                "start_ms": 3040,
-                "end_ms": 4080
-              }
-            }
-          ]
+            "end_ms": 1160
+          }
         },
         {
           "id": "67:4:2",
           "words": [
+            2,
+            3
+          ],
+          "en": "return your vision",
+          "audio": {
+            "start_ms": 1360,
+            "end_ms": 2880
+          }
+        },
+        {
+          "id": "67:4:3",
+          "words": [
+            4
+          ],
+          "en": "twice more.",
+          "audio": {
+            "start_ms": 3040,
+            "end_ms": 4080
+          }
+        },
+        {
+          "id": "67:4:4",
+          "words": [
             5,
             6,
-            7,
-            8,
-            9,
-            10
+            7
           ],
-          "en": "Your vision will return to you humbled, and it is exhausted.",
+          "en": "Your vision will return to you",
           "audio": {
             "start_ms": 4280,
+            "end_ms": 7600
+          }
+        },
+        {
+          "id": "67:4:5",
+          "words": [
+            8
+          ],
+          "en": "humbled,",
+          "audio": {
+            "start_ms": 7760,
+            "end_ms": 8520
+          }
+        },
+        {
+          "id": "67:4:6",
+          "words": [
+            9
+          ],
+          "en": "and it is",
+          "audio": {
+            "start_ms": 9280,
+            "end_ms": 9840
+          }
+        },
+        {
+          "id": "67:4:7",
+          "words": [
+            10
+          ],
+          "en": "exhausted.",
+          "audio": {
+            "start_ms": 10040,
             "end_ms": 12960
-          },
-          "phrases": [
-            {
-              "id": "67:4:2.1",
-              "words": [
-                5,
-                6,
-                7
-              ],
-              "en": "Your vision will return to you",
-              "audio": {
-                "start_ms": 4280,
-                "end_ms": 7600
-              }
-            },
-            {
-              "id": "67:4:2.2",
-              "words": [
-                8
-              ],
-              "en": "humbled,",
-              "audio": {
-                "start_ms": 7760,
-                "end_ms": 8520
-              }
-            },
-            {
-              "id": "67:4:2.3",
-              "words": [
-                9
-              ],
-              "en": "and it is",
-              "audio": {
-                "start_ms": 9280,
-                "end_ms": 9840
-              }
-            },
-            {
-              "id": "67:4:2.4",
-              "words": [
-                10
-              ],
-              "en": "exhausted.",
-              "audio": {
-                "start_ms": 10040,
-                "end_ms": 12960
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -1162,166 +983,118 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:5:1",
           "words": [
-            1,
-            2,
-            3,
-            4,
-            5
+            1
           ],
-          "en": "And indeed We adorned the lowest heaven with lamps",
+          "en": "And indeed",
           "audio": {
             "start_ms": 0,
-            "end_ms": 7440
-          },
-          "phrases": [
-            {
-              "id": "67:5:1.1",
-              "words": [
-                1
-              ],
-              "en": "And indeed",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 480
-              }
-            },
-            {
-              "id": "67:5:1.2",
-              "words": [
-                2
-              ],
-              "en": "We adorned",
-              "audio": {
-                "start_ms": 680,
-                "end_ms": 2160
-              }
-            },
-            {
-              "id": "67:5:1.3",
-              "words": [
-                3,
-                4
-              ],
-              "en": "the lowest heaven",
-              "audio": {
-                "start_ms": 2600,
-                "end_ms": 5830
-              }
-            },
-            {
-              "id": "67:5:1.4",
-              "words": [
-                5
-              ],
-              "en": "with lamps",
-              "audio": {
-                "start_ms": 6080,
-                "end_ms": 7440
-              }
-            }
-          ]
+            "end_ms": 480
+          }
         },
         {
           "id": "67:5:2",
           "words": [
-            6,
-            7,
-            8
+            2
           ],
-          "en": "and made them things to be thrown at the devils,",
+          "en": "We adorned",
           "audio": {
-            "start_ms": 7640,
-            "end_ms": 13240
-          },
-          "phrases": [
-            {
-              "id": "67:5:2.1",
-              "words": [
-                6
-              ],
-              "en": "and made them",
-              "audio": {
-                "start_ms": 7640,
-                "end_ms": 8840
-              }
-            },
-            {
-              "id": "67:5:2.2",
-              "words": [
-                7
-              ],
-              "en": "things to be thrown",
-              "audio": {
-                "start_ms": 9120,
-                "end_ms": 9960
-              }
-            },
-            {
-              "id": "67:5:2.3",
-              "words": [
-                8
-              ],
-              "en": "at the devils,",
-              "audio": {
-                "start_ms": 10280,
-                "end_ms": 13240
-              }
-            }
-          ]
+            "start_ms": 680,
+            "end_ms": 2160
+          }
         },
         {
           "id": "67:5:3",
           "words": [
-            9,
-            10,
+            3,
+            4
+          ],
+          "en": "the lowest heaven",
+          "audio": {
+            "start_ms": 2600,
+            "end_ms": 5830
+          }
+        },
+        {
+          "id": "67:5:4",
+          "words": [
+            5
+          ],
+          "en": "with lamps",
+          "audio": {
+            "start_ms": 6080,
+            "end_ms": 7440
+          }
+        },
+        {
+          "id": "67:5:5",
+          "words": [
+            6
+          ],
+          "en": "and made them",
+          "audio": {
+            "start_ms": 7640,
+            "end_ms": 8840
+          }
+        },
+        {
+          "id": "67:5:6",
+          "words": [
+            7
+          ],
+          "en": "things to be thrown",
+          "audio": {
+            "start_ms": 9120,
+            "end_ms": 9960
+          }
+        },
+        {
+          "id": "67:5:7",
+          "words": [
+            8
+          ],
+          "en": "at the devils,",
+          "audio": {
+            "start_ms": 10280,
+            "end_ms": 13240
+          }
+        },
+        {
+          "id": "67:5:8",
+          "words": [
+            9
+          ],
+          "en": "and We have prepared",
+          "audio": {
+            "start_ms": 13800,
+            "end_ms": 14880
+          }
+        },
+        {
+          "id": "67:5:9",
+          "words": [
+            10
+          ],
+          "en": "for them",
+          "audio": {
+            "start_ms": 15330,
+            "end_ms": 15430
+          }
+        },
+        {
+          "id": "67:5:10",
+          "words": [
             11,
             12
           ],
-          "en": "and We have prepared for them the punishment of the Blaze.",
+          "en": "the punishment of the Blaze.",
           "audio": {
-            "start_ms": 13800,
+            "start_ms": 16040,
             "end_ms": 19880
-          },
-          "phrases": [
-            {
-              "id": "67:5:3.1",
-              "words": [
-                9
-              ],
-              "en": "and We have prepared",
-              "audio": {
-                "start_ms": 13800,
-                "end_ms": 14880
-              }
-            },
-            {
-              "id": "67:5:3.2",
-              "words": [
-                10
-              ],
-              "en": "for them",
-              "audio": {
-                "start_ms": 15330,
-                "end_ms": 15430
-              }
-            },
-            {
-              "id": "67:5:3.3",
-              "words": [
-                11,
-                12
-              ],
-              "en": "the punishment of the Blaze.",
-              "audio": {
-                "start_ms": 16040,
-                "end_ms": 19880
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -1329,7 +1102,7 @@
       "ayah": 6,
       "n_words": 7,
       "status": "reviewed",
-      "translation_en": "And for those who disbelieved in their Lord is the punishment of Hell, and wretched is the destination.",
+      "translation_en": "And for those who disbelieved in their Rabb is the punishment of Hell, and wretched is the destination.",
       "words": [
         {
           "pos": 1,
@@ -1352,7 +1125,7 @@
         {
           "pos": 3,
           "text": "بِرَبِّهِمۡ",
-          "wbw_en": "in their Lord",
+          "wbw_en": "in their Rabb",
           "audio": {
             "start_ms": 2240,
             "end_ms": 3320
@@ -1395,104 +1168,73 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:6:1",
           "words": [
-            1,
-            2,
-            3,
-            4,
-            5
+            1
           ],
-          "en": "And for those who disbelieved in their Lord is the punishment of Hell,",
+          "en": "And for those who",
           "audio": {
             "start_ms": 0,
-            "end_ms": 5880
-          },
-          "phrases": [
-            {
-              "id": "67:6:1.1",
-              "words": [
-                1
-              ],
-              "en": "And for those who",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 1080
-              }
-            },
-            {
-              "id": "67:6:1.2",
-              "words": [
-                2
-              ],
-              "en": "disbelieved",
-              "audio": {
-                "start_ms": 1400,
-                "end_ms": 1960
-              }
-            },
-            {
-              "id": "67:6:1.3",
-              "words": [
-                3
-              ],
-              "en": "in their Lord",
-              "audio": {
-                "start_ms": 2240,
-                "end_ms": 3320
-              }
-            },
-            {
-              "id": "67:6:1.4",
-              "words": [
-                4,
-                5
-              ],
-              "en": "is the punishment of Hell,",
-              "audio": {
-                "start_ms": 3640,
-                "end_ms": 5880
-              }
-            }
-          ]
+            "end_ms": 1080
+          }
         },
         {
           "id": "67:6:2",
           "words": [
-            6,
-            7
+            2
           ],
-          "en": "and wretched is the destination.",
+          "en": "disbelieved",
+          "audio": {
+            "start_ms": 1400,
+            "end_ms": 1960
+          }
+        },
+        {
+          "id": "67:6:3",
+          "words": [
+            3
+          ],
+          "en": "in their Rabb",
+          "audio": {
+            "start_ms": 2240,
+            "end_ms": 3320
+          }
+        },
+        {
+          "id": "67:6:4",
+          "words": [
+            4,
+            5
+          ],
+          "en": "is the punishment of Hell,",
+          "audio": {
+            "start_ms": 3640,
+            "end_ms": 5880
+          }
+        },
+        {
+          "id": "67:6:5",
+          "words": [
+            6
+          ],
+          "en": "and wretched is",
           "audio": {
             "start_ms": 6040,
+            "end_ms": 6720
+          }
+        },
+        {
+          "id": "67:6:6",
+          "words": [
+            7
+          ],
+          "en": "the destination.",
+          "audio": {
+            "start_ms": 7040,
             "end_ms": 10480
-          },
-          "phrases": [
-            {
-              "id": "67:6:2.1",
-              "words": [
-                6
-              ],
-              "en": "and wretched is",
-              "audio": {
-                "start_ms": 6040,
-                "end_ms": 6720
-              }
-            },
-            {
-              "id": "67:6:2.2",
-              "words": [
-                7
-              ],
-              "en": "the destination.",
-              "audio": {
-                "start_ms": 7040,
-                "end_ms": 10480
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -1575,138 +1317,94 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:7:1",
           "words": [
-            1,
-            2,
-            3
+            1
           ],
-          "en": "When they are thrown into it,",
+          "en": "When",
           "audio": {
             "start_ms": 0,
-            "end_ms": 3280
-          },
-          "phrases": [
-            {
-              "id": "67:7:1.1",
-              "words": [
-                1
-              ],
-              "en": "When",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 400
-              }
-            },
-            {
-              "id": "67:7:1.2",
-              "words": [
-                2
-              ],
-              "en": "they are thrown",
-              "audio": {
-                "start_ms": 1800,
-                "end_ms": 2600
-              }
-            },
-            {
-              "id": "67:7:1.3",
-              "words": [
-                3
-              ],
-              "en": "into it,",
-              "audio": {
-                "start_ms": 2800,
-                "end_ms": 3280
-              }
-            }
-          ]
+            "end_ms": 400
+          }
         },
         {
           "id": "67:7:2",
           "words": [
-            4,
-            5,
-            6
+            2
           ],
-          "en": "they hear from it a harsh roar",
+          "en": "they are thrown",
           "audio": {
-            "start_ms": 3600,
-            "end_ms": 5880
-          },
-          "phrases": [
-            {
-              "id": "67:7:2.1",
-              "words": [
-                4
-              ],
-              "en": "they hear",
-              "audio": {
-                "start_ms": 3600,
-                "end_ms": 4360
-              }
-            },
-            {
-              "id": "67:7:2.2",
-              "words": [
-                5
-              ],
-              "en": "from it",
-              "audio": {
-                "start_ms": 4560,
-                "end_ms": 4800
-              }
-            },
-            {
-              "id": "67:7:2.3",
-              "words": [
-                6
-              ],
-              "en": "a harsh roar",
-              "audio": {
-                "start_ms": 5080,
-                "end_ms": 5880
-              }
-            }
-          ]
+            "start_ms": 1800,
+            "end_ms": 2600
+          }
         },
         {
           "id": "67:7:3",
           "words": [
-            7,
-            8
+            3
           ],
-          "en": "while it boils.",
+          "en": "into it,",
+          "audio": {
+            "start_ms": 2800,
+            "end_ms": 3280
+          }
+        },
+        {
+          "id": "67:7:4",
+          "words": [
+            4
+          ],
+          "en": "they hear",
+          "audio": {
+            "start_ms": 3600,
+            "end_ms": 4360
+          }
+        },
+        {
+          "id": "67:7:5",
+          "words": [
+            5
+          ],
+          "en": "from it",
+          "audio": {
+            "start_ms": 4560,
+            "end_ms": 4800
+          }
+        },
+        {
+          "id": "67:7:6",
+          "words": [
+            6
+          ],
+          "en": "a harsh roar",
+          "audio": {
+            "start_ms": 5080,
+            "end_ms": 5880
+          }
+        },
+        {
+          "id": "67:7:7",
+          "words": [
+            7
+          ],
+          "en": "while it",
           "audio": {
             "start_ms": 6880,
+            "end_ms": 7480
+          }
+        },
+        {
+          "id": "67:7:8",
+          "words": [
+            8
+          ],
+          "en": "boils.",
+          "audio": {
+            "start_ms": 7640,
             "end_ms": 10920
-          },
-          "phrases": [
-            {
-              "id": "67:7:3.1",
-              "words": [
-                7
-              ],
-              "en": "while it",
-              "audio": {
-                "start_ms": 6880,
-                "end_ms": 7480
-              }
-            },
-            {
-              "id": "67:7:3.2",
-              "words": [
-                8
-              ],
-              "en": "boils.",
-              "audio": {
-                "start_ms": 7640,
-                "end_ms": 10920
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -1834,99 +1532,67 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:8:1",
           "words": [
-            1,
-            2,
-            3,
-            4
+            1
           ],
-          "en": "It almost bursts with rage.",
+          "en": "It almost",
           "audio": {
             "start_ms": 0,
-            "end_ms": 4600
-          },
-          "phrases": [
-            {
-              "id": "67:8:1.1",
-              "words": [
-                1
-              ],
-              "en": "It almost",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 760
-              }
-            },
-            {
-              "id": "67:8:1.2",
-              "words": [
-                2
-              ],
-              "en": "bursts",
-              "audio": {
-                "start_ms": 840,
-                "end_ms": 1840
-              }
-            },
-            {
-              "id": "67:8:1.3",
-              "words": [
-                3,
-                4
-              ],
-              "en": "with rage.",
-              "audio": {
-                "start_ms": 1920,
-                "end_ms": 4600
-              }
-            }
-          ]
+            "end_ms": 760
+          }
         },
         {
           "id": "67:8:2",
           "words": [
-            5,
+            2
+          ],
+          "en": "bursts",
+          "audio": {
+            "start_ms": 840,
+            "end_ms": 1840
+          }
+        },
+        {
+          "id": "67:8:3",
+          "words": [
+            3,
+            4
+          ],
+          "en": "with rage.",
+          "audio": {
+            "start_ms": 1920,
+            "end_ms": 4600
+          }
+        },
+        {
+          "id": "67:8:4",
+          "words": [
+            5
+          ],
+          "en": "Every time",
+          "audio": {
+            "start_ms": 5200,
+            "end_ms": 5960
+          }
+        },
+        {
+          "id": "67:8:5",
+          "words": [
             6,
             7,
             8
           ],
-          "en": "Every time a group is thrown into it,",
+          "en": "a group is thrown into it,",
           "audio": {
-            "start_ms": 5200,
+            "start_ms": 7360,
             "end_ms": 9840
-          },
-          "phrases": [
-            {
-              "id": "67:8:2.1",
-              "words": [
-                5
-              ],
-              "en": "Every time",
-              "audio": {
-                "start_ms": 5200,
-                "end_ms": 5960
-              }
-            },
-            {
-              "id": "67:8:2.2",
-              "words": [
-                6,
-                7,
-                8
-              ],
-              "en": "a group is thrown into it,",
-              "audio": {
-                "start_ms": 7360,
-                "end_ms": 9840
-              }
-            }
-          ]
+          }
         },
         {
-          "id": "67:8:3",
+          "id": "67:8:6",
           "words": [
             9,
             10
@@ -1935,59 +1601,30 @@
           "audio": {
             "start_ms": 10600,
             "end_ms": 12720
-          },
-          "phrases": [
-            {
-              "id": "67:8:3.1",
-              "words": [
-                9,
-                10
-              ],
-              "en": "its keepers ask them,",
-              "audio": {
-                "start_ms": 10600,
-                "end_ms": 12720
-              }
-            }
-          ]
+          }
         },
         {
-          "id": "67:8:4",
+          "id": "67:8:7",
           "words": [
             11,
-            12,
-            13
+            12
           ],
-          "en": "“Did there not come to you a warner?”",
+          "en": "“Did there not come to you",
           "audio": {
             "start_ms": 14120,
+            "end_ms": 15600
+          }
+        },
+        {
+          "id": "67:8:8",
+          "words": [
+            13
+          ],
+          "en": "a warner?”",
+          "audio": {
+            "start_ms": 16170,
             "end_ms": 16270
-          },
-          "phrases": [
-            {
-              "id": "67:8:4.1",
-              "words": [
-                11,
-                12
-              ],
-              "en": "“Did there not come to you",
-              "audio": {
-                "start_ms": 14120,
-                "end_ms": 15600
-              }
-            },
-            {
-              "id": "67:8:4.2",
-              "words": [
-                13
-              ],
-              "en": "a warner?”",
-              "audio": {
-                "start_ms": 16170,
-                "end_ms": 16270
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -2160,45 +1797,31 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:9:1",
           "words": [
-            1,
-            2
+            1
           ],
-          "en": "They will say, “Yes,",
+          "en": "They will say,",
           "audio": {
             "start_ms": 0,
-            "end_ms": 1080
-          },
-          "phrases": [
-            {
-              "id": "67:9:1.1",
-              "words": [
-                1
-              ],
-              "en": "They will say,",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 520
-              }
-            },
-            {
-              "id": "67:9:1.2",
-              "words": [
-                2
-              ],
-              "en": "“Yes,",
-              "audio": {
-                "start_ms": 720,
-                "end_ms": 1080
-              }
-            }
-          ]
+            "end_ms": 520
+          }
         },
         {
           "id": "67:9:2",
+          "words": [
+            2
+          ],
+          "en": "“Yes,",
+          "audio": {
+            "start_ms": 720,
+            "end_ms": 1080
+          }
+        },
+        {
+          "id": "67:9:3",
           "words": [
             3,
             4,
@@ -2208,144 +1831,80 @@
           "audio": {
             "start_ms": 1250,
             "end_ms": 4510
-          },
-          "phrases": [
-            {
-              "id": "67:9:2.1",
-              "words": [
-                3,
-                4,
-                5
-              ],
-              "en": "a warner did come to us,",
-              "audio": {
-                "start_ms": 1250,
-                "end_ms": 4510
-              }
-            }
-          ]
-        },
-        {
-          "id": "67:9:3",
-          "words": [
-            6,
-            7
-          ],
-          "en": "but we denied and said,",
-          "audio": {
-            "start_ms": 5600,
-            "end_ms": 7960
-          },
-          "phrases": [
-            {
-              "id": "67:9:3.1",
-              "words": [
-                6
-              ],
-              "en": "but we denied",
-              "audio": {
-                "start_ms": 5600,
-                "end_ms": 6920
-              }
-            },
-            {
-              "id": "67:9:3.2",
-              "words": [
-                7
-              ],
-              "en": "and said,",
-              "audio": {
-                "start_ms": 7200,
-                "end_ms": 7960
-              }
-            }
-          ]
+          }
         },
         {
           "id": "67:9:4",
           "words": [
-            8,
-            9,
-            10,
-            11,
-            12
+            6
           ],
-          "en": "‘Allah has not sent down anything.",
+          "en": "but we denied",
           "audio": {
-            "start_ms": 8170,
-            "end_ms": 12080
-          },
-          "phrases": [
-            {
-              "id": "67:9:4.1",
-              "words": [
-                8,
-                9,
-                10
-              ],
-              "en": "‘Allah has not sent down",
-              "audio": {
-                "start_ms": 8170,
-                "end_ms": 9670
-              }
-            },
-            {
-              "id": "67:9:4.2",
-              "words": [
-                11,
-                12
-              ],
-              "en": "anything.",
-              "audio": {
-                "start_ms": 10330,
-                "end_ms": 12080
-              }
-            }
-          ]
+            "start_ms": 5600,
+            "end_ms": 6920
+          }
         },
         {
           "id": "67:9:5",
           "words": [
+            7
+          ],
+          "en": "and said,",
+          "audio": {
+            "start_ms": 7200,
+            "end_ms": 7960
+          }
+        },
+        {
+          "id": "67:9:6",
+          "words": [
+            8,
+            9,
+            10
+          ],
+          "en": "‘Allah has not sent down",
+          "audio": {
+            "start_ms": 8170,
+            "end_ms": 9670
+          }
+        },
+        {
+          "id": "67:9:7",
+          "words": [
+            11,
+            12
+          ],
+          "en": "anything.",
+          "audio": {
+            "start_ms": 10330,
+            "end_ms": 12080
+          }
+        },
+        {
+          "id": "67:9:8",
+          "words": [
             13,
             14,
-            15,
+            15
+          ],
+          "en": "You are only",
+          "audio": {
+            "start_ms": 12370,
+            "end_ms": 14760
+          }
+        },
+        {
+          "id": "67:9:9",
+          "words": [
             16,
             17,
             18
           ],
-          "en": "You are only in great error.’”",
+          "en": "in great error.’”",
           "audio": {
-            "start_ms": 12370,
+            "start_ms": 15050,
             "end_ms": 20520
-          },
-          "phrases": [
-            {
-              "id": "67:9:5.1",
-              "words": [
-                13,
-                14,
-                15
-              ],
-              "en": "You are only",
-              "audio": {
-                "start_ms": 12370,
-                "end_ms": 14760
-              }
-            },
-            {
-              "id": "67:9:5.2",
-              "words": [
-                16,
-                17,
-                18
-              ],
-              "en": "in great error.’”",
-              "audio": {
-                "start_ms": 15050,
-                "end_ms": 20520
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -2455,7 +2014,7 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:10:1",
           "words": [
@@ -2465,114 +2024,67 @@
           "audio": {
             "start_ms": 0,
             "end_ms": 800
-          },
-          "phrases": [
-            {
-              "id": "67:10:1.1",
-              "words": [
-                1
-              ],
-              "en": "And they will say,",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 800
-              }
-            }
-          ]
+          }
         },
         {
           "id": "67:10:2",
           "words": [
-            2,
-            3,
-            4,
-            5,
-            6
+            2
           ],
-          "en": "“If only we had been listening or reasoning,",
+          "en": "“If only",
           "audio": {
             "start_ms": 1010,
-            "end_ms": 5120
-          },
-          "phrases": [
-            {
-              "id": "67:10:2.1",
-              "words": [
-                2
-              ],
-              "en": "“If only",
-              "audio": {
-                "start_ms": 1010,
-                "end_ms": 1110
-              }
-            },
-            {
-              "id": "67:10:2.2",
-              "words": [
-                3,
-                4
-              ],
-              "en": "we had been listening",
-              "audio": {
-                "start_ms": 1440,
-                "end_ms": 3880
-              }
-            },
-            {
-              "id": "67:10:2.3",
-              "words": [
-                5,
-                6
-              ],
-              "en": "or reasoning,",
-              "audio": {
-                "start_ms": 4010,
-                "end_ms": 5120
-              }
-            }
-          ]
+            "end_ms": 1110
+          }
         },
         {
           "id": "67:10:3",
           "words": [
+            3,
+            4
+          ],
+          "en": "we had been listening",
+          "audio": {
+            "start_ms": 1440,
+            "end_ms": 3880
+          }
+        },
+        {
+          "id": "67:10:4",
+          "words": [
+            5,
+            6
+          ],
+          "en": "or reasoning,",
+          "audio": {
+            "start_ms": 4010,
+            "end_ms": 5120
+          }
+        },
+        {
+          "id": "67:10:5",
+          "words": [
             7,
-            8,
+            8
+          ],
+          "en": "we would not have been",
+          "audio": {
+            "start_ms": 5210,
+            "end_ms": 6600
+          }
+        },
+        {
+          "id": "67:10:6",
+          "words": [
             9,
             10,
             11
           ],
-          "en": "we would not have been among the companions of the Blaze.”",
+          "en": "among the companions of the Blaze.”",
           "audio": {
-            "start_ms": 5210,
+            "start_ms": 6970,
             "end_ms": 12880
-          },
-          "phrases": [
-            {
-              "id": "67:10:3.1",
-              "words": [
-                7,
-                8
-              ],
-              "en": "we would not have been",
-              "audio": {
-                "start_ms": 5210,
-                "end_ms": 6600
-              }
-            },
-            {
-              "id": "67:10:3.2",
-              "words": [
-                9,
-                10,
-                11
-              ],
-              "en": "among the companions of the Blaze.”",
-              "audio": {
-                "start_ms": 6970,
-                "end_ms": 12880
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -2628,80 +2140,51 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:11:1",
           "words": [
-            1,
-            2
+            1
           ],
-          "en": "So they admit their sin;",
+          "en": "So they admit",
           "audio": {
             "start_ms": 0,
-            "end_ms": 3120
-          },
-          "phrases": [
-            {
-              "id": "67:11:1.1",
-              "words": [
-                1
-              ],
-              "en": "So they admit",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 1040
-              }
-            },
-            {
-              "id": "67:11:1.2",
-              "words": [
-                2
-              ],
-              "en": "their sin;",
-              "audio": {
-                "start_ms": 1240,
-                "end_ms": 3120
-              }
-            }
-          ]
+            "end_ms": 1040
+          }
         },
         {
           "id": "67:11:2",
           "words": [
-            3,
+            2
+          ],
+          "en": "their sin;",
+          "audio": {
+            "start_ms": 1240,
+            "end_ms": 3120
+          }
+        },
+        {
+          "id": "67:11:3",
+          "words": [
+            3
+          ],
+          "en": "away with",
+          "audio": {
+            "start_ms": 3200,
+            "end_ms": 3920
+          }
+        },
+        {
+          "id": "67:11:4",
+          "words": [
             4,
             5
           ],
-          "en": "away with the companions of the Blaze!",
+          "en": "the companions of the Blaze!",
           "audio": {
-            "start_ms": 3200,
+            "start_ms": 4280,
             "end_ms": 9000
-          },
-          "phrases": [
-            {
-              "id": "67:11:2.1",
-              "words": [
-                3
-              ],
-              "en": "away with",
-              "audio": {
-                "start_ms": 3200,
-                "end_ms": 3920
-              }
-            },
-            {
-              "id": "67:11:2.2",
-              "words": [
-                4,
-                5
-              ],
-              "en": "the companions of the Blaze!",
-              "audio": {
-                "start_ms": 4280,
-                "end_ms": 9000
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -2709,7 +2192,7 @@
       "ayah": 12,
       "n_words": 9,
       "status": "reviewed",
-      "translation_en": "Indeed, those who fear their Lord unseen will have forgiveness and great reward.",
+      "translation_en": "Indeed, those who fear their Rabb unseen will have forgiveness and great reward.",
       "words": [
         {
           "pos": 1,
@@ -2741,7 +2224,7 @@
         {
           "pos": 4,
           "text": "رَبَّهُمۡ",
-          "wbw_en": "their Lord",
+          "wbw_en": "their Rabb",
           "audio": {
             "start_ms": 3640,
             "end_ms": 3920
@@ -2793,98 +2276,65 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:12:1",
           "words": [
             1,
-            2,
-            3,
-            4,
-            5
+            2
           ],
-          "en": "Indeed, those who fear their Lord unseen",
+          "en": "Indeed, those who",
           "audio": {
             "start_ms": 0,
-            "end_ms": 5360
-          },
-          "phrases": [
-            {
-              "id": "67:12:1.1",
-              "words": [
-                1,
-                2
-              ],
-              "en": "Indeed, those who",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 1760
-              }
-            },
-            {
-              "id": "67:12:1.2",
-              "words": [
-                3,
-                4
-              ],
-              "en": "fear their Lord",
-              "audio": {
-                "start_ms": 2200,
-                "end_ms": 3920
-              }
-            },
-            {
-              "id": "67:12:1.3",
-              "words": [
-                5
-              ],
-              "en": "unseen",
-              "audio": {
-                "start_ms": 4800,
-                "end_ms": 5360
-              }
-            }
-          ]
+            "end_ms": 1760
+          }
         },
         {
           "id": "67:12:2",
           "words": [
+            3,
+            4
+          ],
+          "en": "fear their Rabb",
+          "audio": {
+            "start_ms": 2200,
+            "end_ms": 3920
+          }
+        },
+        {
+          "id": "67:12:3",
+          "words": [
+            5
+          ],
+          "en": "unseen",
+          "audio": {
+            "start_ms": 4800,
+            "end_ms": 5360
+          }
+        },
+        {
+          "id": "67:12:4",
+          "words": [
             6,
-            7,
+            7
+          ],
+          "en": "will have forgiveness",
+          "audio": {
+            "start_ms": 6090,
+            "end_ms": 8240
+          }
+        },
+        {
+          "id": "67:12:5",
+          "words": [
             8,
             9
           ],
-          "en": "will have forgiveness and a great reward.",
+          "en": "and a great reward.",
           "audio": {
-            "start_ms": 6090,
+            "start_ms": 8960,
             "end_ms": 14120
-          },
-          "phrases": [
-            {
-              "id": "67:12:2.1",
-              "words": [
-                6,
-                7
-              ],
-              "en": "will have forgiveness",
-              "audio": {
-                "start_ms": 6090,
-                "end_ms": 8240
-              }
-            },
-            {
-              "id": "67:12:2.2",
-              "words": [
-                8,
-                9
-              ],
-              "en": "and a great reward.",
-              "audio": {
-                "start_ms": 8960,
-                "end_ms": 14120
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -2976,98 +2426,65 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:13:1",
           "words": [
             1,
-            2,
-            3,
-            4,
-            5
+            2
           ],
-          "en": "And conceal your speech or declare it openly;",
+          "en": "And conceal your speech",
           "audio": {
             "start_ms": 0,
-            "end_ms": 3750
-          },
-          "phrases": [
-            {
-              "id": "67:13:1.1",
-              "words": [
-                1,
-                2
-              ],
-              "en": "And conceal your speech",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 1920
-              }
-            },
-            {
-              "id": "67:13:1.2",
-              "words": [
-                3,
-                4,
-                5
-              ],
-              "en": "or declare it openly;",
-              "audio": {
-                "start_ms": 2200,
-                "end_ms": 3750
-              }
-            }
-          ]
+            "end_ms": 1920
+          }
         },
         {
           "id": "67:13:2",
           "words": [
-            6,
-            7,
+            3,
+            4,
+            5
+          ],
+          "en": "or declare it openly;",
+          "audio": {
+            "start_ms": 2200,
+            "end_ms": 3750
+          }
+        },
+        {
+          "id": "67:13:3",
+          "words": [
+            6
+          ],
+          "en": "Indeed, He is",
+          "audio": {
+            "start_ms": 5450,
+            "end_ms": 5550
+          }
+        },
+        {
+          "id": "67:13:4",
+          "words": [
+            7
+          ],
+          "en": "All-Knowing",
+          "audio": {
+            "start_ms": 7570,
+            "end_ms": 7670
+          }
+        },
+        {
+          "id": "67:13:5",
+          "words": [
             8,
             9
           ],
-          "en": "Indeed, He is All-Knowing of what lies within the breasts.",
+          "en": "of what lies within the breasts.",
           "audio": {
-            "start_ms": 5450,
+            "start_ms": 9040,
             "end_ms": 13510
-          },
-          "phrases": [
-            {
-              "id": "67:13:2.1",
-              "words": [
-                6
-              ],
-              "en": "Indeed, He is",
-              "audio": {
-                "start_ms": 5450,
-                "end_ms": 5550
-              }
-            },
-            {
-              "id": "67:13:2.2",
-              "words": [
-                7
-              ],
-              "en": "All-Knowing",
-              "audio": {
-                "start_ms": 7570,
-                "end_ms": 7670
-              }
-            },
-            {
-              "id": "67:13:2.3",
-              "words": [
-                8,
-                9
-              ],
-              "en": "of what lies within the breasts.",
-              "audio": {
-                "start_ms": 9040,
-                "end_ms": 13510
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -3141,7 +2558,7 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:14:1",
           "words": [
@@ -3154,71 +2571,40 @@
           "audio": {
             "start_ms": 0,
             "end_ms": 1870
-          },
-          "phrases": [
-            {
-              "id": "67:14:1.1",
-              "words": [
-                1,
-                2,
-                3,
-                4
-              ],
-              "en": "Would the One who created not know?",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 1870
-              }
-            }
-          ]
+          }
         },
         {
           "id": "67:14:2",
           "words": [
-            5,
-            6,
-            7
+            5
           ],
-          "en": "And He is the Subtle, the All-Aware.",
+          "en": "And He is",
           "audio": {
             "start_ms": 2480,
+            "end_ms": 2920
+          }
+        },
+        {
+          "id": "67:14:3",
+          "words": [
+            6
+          ],
+          "en": "the Subtle,",
+          "audio": {
+            "start_ms": 3080,
+            "end_ms": 3920
+          }
+        },
+        {
+          "id": "67:14:4",
+          "words": [
+            7
+          ],
+          "en": "the All-Aware.",
+          "audio": {
+            "start_ms": 4240,
             "end_ms": 7320
-          },
-          "phrases": [
-            {
-              "id": "67:14:2.1",
-              "words": [
-                5
-              ],
-              "en": "And He is",
-              "audio": {
-                "start_ms": 2480,
-                "end_ms": 2920
-              }
-            },
-            {
-              "id": "67:14:2.2",
-              "words": [
-                6
-              ],
-              "en": "the Subtle,",
-              "audio": {
-                "start_ms": 3080,
-                "end_ms": 3920
-              }
-            },
-            {
-              "id": "67:14:2.3",
-              "words": [
-                7
-              ],
-              "en": "the All-Aware.",
-              "audio": {
-                "start_ms": 4240,
-                "end_ms": 7320
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -3355,7 +2741,7 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:15:1",
           "words": [
@@ -3366,173 +2752,99 @@
           "audio": {
             "start_ms": 0,
             "end_ms": 550
-          },
-          "phrases": [
-            {
-              "id": "67:15:1.1",
-              "words": [
-                1,
-                2
-              ],
-              "en": "He is the One who",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 550
-              }
-            }
-          ]
+          }
         },
         {
           "id": "67:15:2",
           "words": [
-            3,
-            4,
-            5,
-            6
+            3
           ],
-          "en": "made the earth manageable for you,",
+          "en": "made",
           "audio": {
             "start_ms": 1130,
-            "end_ms": 3840
-          },
-          "phrases": [
-            {
-              "id": "67:15:2.1",
-              "words": [
-                3
-              ],
-              "en": "made",
-              "audio": {
-                "start_ms": 1130,
-                "end_ms": 1230
-              }
-            },
-            {
-              "id": "67:15:2.2",
-              "words": [
-                4,
-                5,
-                6
-              ],
-              "en": "the earth manageable for you,",
-              "audio": {
-                "start_ms": 1840,
-                "end_ms": 3840
-              }
-            }
-          ]
+            "end_ms": 1230
+          }
         },
         {
           "id": "67:15:3",
           "words": [
-            7,
-            8,
-            9
+            4,
+            5,
+            6
           ],
-          "en": "so walk through its regions",
+          "en": "the earth manageable for you,",
           "audio": {
-            "start_ms": 4520,
-            "end_ms": 7040
-          },
-          "phrases": [
-            {
-              "id": "67:15:3.1",
-              "words": [
-                7
-              ],
-              "en": "so walk",
-              "audio": {
-                "start_ms": 4520,
-                "end_ms": 5400
-              }
-            },
-            {
-              "id": "67:15:3.2",
-              "words": [
-                8,
-                9
-              ],
-              "en": "through its regions",
-              "audio": {
-                "start_ms": 5530,
-                "end_ms": 7040
-              }
-            }
-          ]
+            "start_ms": 1840,
+            "end_ms": 3840
+          }
         },
         {
           "id": "67:15:4",
           "words": [
-            10,
-            11,
-            12
+            7
           ],
-          "en": "and eat from His provision;",
+          "en": "so walk",
           "audio": {
-            "start_ms": 7320,
-            "end_ms": 9360
-          },
-          "phrases": [
-            {
-              "id": "67:15:4.1",
-              "words": [
-                10
-              ],
-              "en": "and eat",
-              "audio": {
-                "start_ms": 7320,
-                "end_ms": 8000
-              }
-            },
-            {
-              "id": "67:15:4.2",
-              "words": [
-                11,
-                12
-              ],
-              "en": "from His provision;",
-              "audio": {
-                "start_ms": 8170,
-                "end_ms": 9360
-              }
-            }
-          ]
+            "start_ms": 4520,
+            "end_ms": 5400
+          }
         },
         {
           "id": "67:15:5",
           "words": [
-            13,
-            14
+            8,
+            9
           ],
-          "en": "and to Him is the resurrection.",
+          "en": "through its regions",
+          "audio": {
+            "start_ms": 5530,
+            "end_ms": 7040
+          }
+        },
+        {
+          "id": "67:15:6",
+          "words": [
+            10
+          ],
+          "en": "and eat",
+          "audio": {
+            "start_ms": 7320,
+            "end_ms": 8000
+          }
+        },
+        {
+          "id": "67:15:7",
+          "words": [
+            11,
+            12
+          ],
+          "en": "from His provision;",
+          "audio": {
+            "start_ms": 8170,
+            "end_ms": 9360
+          }
+        },
+        {
+          "id": "67:15:8",
+          "words": [
+            13
+          ],
+          "en": "and to Him",
           "audio": {
             "start_ms": 9880,
+            "end_ms": 10400
+          }
+        },
+        {
+          "id": "67:15:9",
+          "words": [
+            14
+          ],
+          "en": "is the resurrection.",
+          "audio": {
+            "start_ms": 11720,
             "end_ms": 15400
-          },
-          "phrases": [
-            {
-              "id": "67:15:5.1",
-              "words": [
-                13
-              ],
-              "en": "and to Him",
-              "audio": {
-                "start_ms": 9880,
-                "end_ms": 10400
-              }
-            },
-            {
-              "id": "67:15:5.2",
-              "words": [
-                14
-              ],
-              "en": "is the resurrection.",
-              "audio": {
-                "start_ms": 11720,
-                "end_ms": 15400
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -3642,49 +2954,33 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:16:1",
           "words": [
-            1,
+            1
+          ],
+          "en": "Do you feel secure",
+          "audio": {
+            "start_ms": 0,
+            "end_ms": 1280
+          }
+        },
+        {
+          "id": "67:16:2",
+          "words": [
             2,
             3,
             4
           ],
-          "en": "Do you feel secure that He who is in the heaven",
+          "en": "that He who is in the heaven",
           "audio": {
-            "start_ms": 0,
+            "start_ms": 2330,
             "end_ms": 3990
-          },
-          "phrases": [
-            {
-              "id": "67:16:1.1",
-              "words": [
-                1
-              ],
-              "en": "Do you feel secure",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 1280
-              }
-            },
-            {
-              "id": "67:16:1.2",
-              "words": [
-                2,
-                3,
-                4
-              ],
-              "en": "that He who is in the heaven",
-              "audio": {
-                "start_ms": 2330,
-                "end_ms": 3990
-              }
-            }
-          ]
+          }
         },
         {
-          "id": "67:16:2",
+          "id": "67:16:3",
           "words": [
             5,
             6,
@@ -3695,61 +2991,30 @@
           "audio": {
             "start_ms": 5970,
             "end_ms": 9000
-          },
-          "phrases": [
-            {
-              "id": "67:16:2.1",
-              "words": [
-                5,
-                6,
-                7,
-                8
-              ],
-              "en": "would not cause the earth to swallow you,",
-              "audio": {
-                "start_ms": 5970,
-                "end_ms": 9000
-              }
-            }
-          ]
+          }
         },
         {
-          "id": "67:16:3",
+          "id": "67:16:4",
           "words": [
             9,
-            10,
-            11
+            10
           ],
-          "en": "and suddenly it sways?",
+          "en": "and suddenly it",
           "audio": {
             "start_ms": 9160,
+            "end_ms": 9990
+          }
+        },
+        {
+          "id": "67:16:5",
+          "words": [
+            11
+          ],
+          "en": "sways?",
+          "audio": {
+            "start_ms": 10400,
             "end_ms": 13840
-          },
-          "phrases": [
-            {
-              "id": "67:16:3.1",
-              "words": [
-                9,
-                10
-              ],
-              "en": "and suddenly it",
-              "audio": {
-                "start_ms": 9160,
-                "end_ms": 9990
-              }
-            },
-            {
-              "id": "67:16:3.2",
-              "words": [
-                11
-              ],
-              "en": "sways?",
-              "audio": {
-                "start_ms": 10400,
-                "end_ms": 13840
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -3868,136 +3133,88 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:17:1",
           "words": [
             1,
-            2,
-            3,
-            4,
-            5
+            2
           ],
-          "en": "Or do you feel secure that He who is in the heaven",
+          "en": "Or do you feel secure",
           "audio": {
             "start_ms": 0,
-            "end_ms": 4430
-          },
-          "phrases": [
-            {
-              "id": "67:17:1.1",
-              "words": [
-                1,
-                2
-              ],
-              "en": "Or do you feel secure",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 1560
-              }
-            },
-            {
-              "id": "67:17:1.2",
-              "words": [
-                3,
-                4,
-                5
-              ],
-              "en": "that He who is in the heaven",
-              "audio": {
-                "start_ms": 2610,
-                "end_ms": 4430
-              }
-            }
-          ]
+            "end_ms": 1560
+          }
         },
         {
           "id": "67:17:2",
           "words": [
-            6,
-            7,
-            8,
-            9
+            3,
+            4,
+            5
           ],
-          "en": "would not send against you a storm of stones?",
+          "en": "that He who is in the heaven",
           "audio": {
-            "start_ms": 6530,
-            "end_ms": 10040
-          },
-          "phrases": [
-            {
-              "id": "67:17:2.1",
-              "words": [
-                6,
-                7
-              ],
-              "en": "would not send",
-              "audio": {
-                "start_ms": 6530,
-                "end_ms": 8160
-              }
-            },
-            {
-              "id": "67:17:2.2",
-              "words": [
-                8
-              ],
-              "en": "against you",
-              "audio": {
-                "start_ms": 8480,
-                "end_ms": 8880
-              }
-            },
-            {
-              "id": "67:17:2.3",
-              "words": [
-                9
-              ],
-              "en": "a storm of stones?",
-              "audio": {
-                "start_ms": 9200,
-                "end_ms": 10040
-              }
-            }
-          ]
+            "start_ms": 2610,
+            "end_ms": 4430
+          }
         },
         {
           "id": "67:17:3",
           "words": [
-            10,
+            6,
+            7
+          ],
+          "en": "would not send",
+          "audio": {
+            "start_ms": 6530,
+            "end_ms": 8160
+          }
+        },
+        {
+          "id": "67:17:4",
+          "words": [
+            8
+          ],
+          "en": "against you",
+          "audio": {
+            "start_ms": 8480,
+            "end_ms": 8880
+          }
+        },
+        {
+          "id": "67:17:5",
+          "words": [
+            9
+          ],
+          "en": "a storm of stones?",
+          "audio": {
+            "start_ms": 9200,
+            "end_ms": 10040
+          }
+        },
+        {
+          "id": "67:17:6",
+          "words": [
+            10
+          ],
+          "en": "So you will soon know",
+          "audio": {
+            "start_ms": 10920,
+            "end_ms": 12200
+          }
+        },
+        {
+          "id": "67:17:7",
+          "words": [
             11,
             12
           ],
-          "en": "So you will soon know how terrible My warning was.",
+          "en": "how terrible My warning was.",
           "audio": {
-            "start_ms": 10920,
+            "start_ms": 12600,
             "end_ms": 16360
-          },
-          "phrases": [
-            {
-              "id": "67:17:3.1",
-              "words": [
-                10
-              ],
-              "en": "So you will soon know",
-              "audio": {
-                "start_ms": 10920,
-                "end_ms": 12200
-              }
-            },
-            {
-              "id": "67:17:3.2",
-              "words": [
-                11,
-                12
-              ],
-              "en": "how terrible My warning was.",
-              "audio": {
-                "start_ms": 12600,
-                "end_ms": 16360
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -4080,86 +3297,54 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:18:1",
           "words": [
-            1,
+            1
+          ],
+          "en": "And indeed",
+          "audio": {
+            "start_ms": 0,
+            "end_ms": 480
+          }
+        },
+        {
+          "id": "67:18:2",
+          "words": [
             2,
             3,
             4,
             5
           ],
-          "en": "And indeed those who came before them denied,",
+          "en": "those who came before them denied,",
           "audio": {
-            "start_ms": 0,
+            "start_ms": 800,
             "end_ms": 4560
-          },
-          "phrases": [
-            {
-              "id": "67:18:1.1",
-              "words": [
-                1
-              ],
-              "en": "And indeed",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 480
-              }
-            },
-            {
-              "id": "67:18:1.2",
-              "words": [
-                2,
-                3,
-                4,
-                5
-              ],
-              "en": "those who came before them denied,",
-              "audio": {
-                "start_ms": 800,
-                "end_ms": 4560
-              }
-            }
-          ]
+          }
         },
         {
-          "id": "67:18:2",
+          "id": "67:18:3",
           "words": [
-            6,
+            6
+          ],
+          "en": "and how",
+          "audio": {
+            "start_ms": 4640,
+            "end_ms": 5320
+          }
+        },
+        {
+          "id": "67:18:4",
+          "words": [
             7,
             8
           ],
-          "en": "and how terrible My reproach was!",
+          "en": "terrible My reproach was!",
           "audio": {
-            "start_ms": 4640,
+            "start_ms": 5490,
             "end_ms": 9520
-          },
-          "phrases": [
-            {
-              "id": "67:18:2.1",
-              "words": [
-                6
-              ],
-              "en": "and how",
-              "audio": {
-                "start_ms": 4640,
-                "end_ms": 5320
-              }
-            },
-            {
-              "id": "67:18:2.2",
-              "words": [
-                7,
-                8
-              ],
-              "en": "terrible My reproach was!",
-              "audio": {
-                "start_ms": 5490,
-                "end_ms": 9520
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -4305,162 +3490,111 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:19:1",
           "words": [
             1,
-            2,
-            3,
-            4,
-            5,
-            6,
-            7
+            2
           ],
-          "en": "Have they not seen the birds above them, spreading their wings and folding them in?",
+          "en": "Have they not seen",
           "audio": {
             "start_ms": 0,
-            "end_ms": 10080
-          },
-          "phrases": [
-            {
-              "id": "67:19:1.1",
-              "words": [
-                1,
-                2
-              ],
-              "en": "Have they not seen",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 1360
-              }
-            },
-            {
-              "id": "67:19:1.2",
-              "words": [
-                3,
-                4
-              ],
-              "en": "the birds",
-              "audio": {
-                "start_ms": 1400,
-                "end_ms": 2520
-              }
-            },
-            {
-              "id": "67:19:1.3",
-              "words": [
-                5
-              ],
-              "en": "above them,",
-              "audio": {
-                "start_ms": 2560,
-                "end_ms": 3280
-              }
-            },
-            {
-              "id": "67:19:1.4",
-              "words": [
-                6
-              ],
-              "en": "spreading their wings",
-              "audio": {
-                "start_ms": 3560,
-                "end_ms": 7720
-              }
-            },
-            {
-              "id": "67:19:1.5",
-              "words": [
-                7
-              ],
-              "en": "and folding them in?",
-              "audio": {
-                "start_ms": 8720,
-                "end_ms": 10080
-              }
-            }
-          ]
+            "end_ms": 1360
+          }
         },
         {
           "id": "67:19:2",
           "words": [
-            8,
-            9,
-            10,
-            11
+            3,
+            4
           ],
-          "en": "None holds them up except the Most Merciful.",
+          "en": "the birds",
           "audio": {
-            "start_ms": 10610,
-            "end_ms": 17200
-          },
-          "phrases": [
-            {
-              "id": "67:19:2.1",
-              "words": [
-                8,
-                9
-              ],
-              "en": "None holds them up",
-              "audio": {
-                "start_ms": 10610,
-                "end_ms": 13040
-              }
-            },
-            {
-              "id": "67:19:2.2",
-              "words": [
-                10,
-                11
-              ],
-              "en": "except the Most Merciful.",
-              "audio": {
-                "start_ms": 13320,
-                "end_ms": 17200
-              }
-            }
-          ]
+            "start_ms": 1400,
+            "end_ms": 2520
+          }
         },
         {
           "id": "67:19:3",
           "words": [
-            12,
+            5
+          ],
+          "en": "above them,",
+          "audio": {
+            "start_ms": 2560,
+            "end_ms": 3280
+          }
+        },
+        {
+          "id": "67:19:4",
+          "words": [
+            6
+          ],
+          "en": "spreading their wings",
+          "audio": {
+            "start_ms": 3560,
+            "end_ms": 7720
+          }
+        },
+        {
+          "id": "67:19:5",
+          "words": [
+            7
+          ],
+          "en": "and folding them in?",
+          "audio": {
+            "start_ms": 8720,
+            "end_ms": 10080
+          }
+        },
+        {
+          "id": "67:19:6",
+          "words": [
+            8,
+            9
+          ],
+          "en": "None holds them up",
+          "audio": {
+            "start_ms": 10610,
+            "end_ms": 13040
+          }
+        },
+        {
+          "id": "67:19:7",
+          "words": [
+            10,
+            11
+          ],
+          "en": "except the Most Merciful.",
+          "audio": {
+            "start_ms": 13320,
+            "end_ms": 17200
+          }
+        },
+        {
+          "id": "67:19:8",
+          "words": [
+            12
+          ],
+          "en": "Indeed, He is",
+          "audio": {
+            "start_ms": 17570,
+            "end_ms": 17670
+          }
+        },
+        {
+          "id": "67:19:9",
+          "words": [
             13,
             14,
             15
           ],
-          "en": "Indeed, He is All-Seeing over everything.",
+          "en": "All-Seeing over everything.",
           "audio": {
-            "start_ms": 17570,
+            "start_ms": 19520,
             "end_ms": 25100
-          },
-          "phrases": [
-            {
-              "id": "67:19:3.1",
-              "words": [
-                12
-              ],
-              "en": "Indeed, He is",
-              "audio": {
-                "start_ms": 17570,
-                "end_ms": 17670
-              }
-            },
-            {
-              "id": "67:19:3.2",
-              "words": [
-                13,
-                14,
-                15
-              ],
-              "en": "All-Seeing over everything.",
-              "audio": {
-                "start_ms": 19520,
-                "end_ms": 25100
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -4606,152 +3740,101 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:20:1",
           "words": [
             1,
             2,
-            3,
-            4,
-            5,
-            6
+            3
           ],
-          "en": "Or who is this one who is an army for you,",
+          "en": "Or who is this one who",
           "audio": {
             "start_ms": 0,
-            "end_ms": 5200
-          },
-          "phrases": [
-            {
-              "id": "67:20:1.1",
-              "words": [
-                1,
-                2,
-                3
-              ],
-              "en": "Or who is this one who",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 2310
-              }
-            },
-            {
-              "id": "67:20:1.2",
-              "words": [
-                4,
-                5
-              ],
-              "en": "is an army",
-              "audio": {
-                "start_ms": 2880,
-                "end_ms": 4480
-              }
-            },
-            {
-              "id": "67:20:1.3",
-              "words": [
-                6
-              ],
-              "en": "for you,",
-              "audio": {
-                "start_ms": 4880,
-                "end_ms": 5200
-              }
-            }
-          ]
+            "end_ms": 2310
+          }
         },
         {
           "id": "67:20:2",
           "words": [
-            7,
-            8,
-            9,
-            10
+            4,
+            5
           ],
-          "en": "to help you besides the Most Merciful?",
+          "en": "is an army",
           "audio": {
-            "start_ms": 6480,
-            "end_ms": 13120
-          },
-          "phrases": [
-            {
-              "id": "67:20:2.1",
-              "words": [
-                7
-              ],
-              "en": "to help you",
-              "audio": {
-                "start_ms": 6480,
-                "end_ms": 7200
-              }
-            },
-            {
-              "id": "67:20:2.2",
-              "words": [
-                8,
-                9,
-                10
-              ],
-              "en": "besides the Most Merciful?",
-              "audio": {
-                "start_ms": 8090,
-                "end_ms": 13120
-              }
-            }
-          ]
+            "start_ms": 2880,
+            "end_ms": 4480
+          }
         },
         {
           "id": "67:20:3",
           "words": [
+            6
+          ],
+          "en": "for you,",
+          "audio": {
+            "start_ms": 4880,
+            "end_ms": 5200
+          }
+        },
+        {
+          "id": "67:20:4",
+          "words": [
+            7
+          ],
+          "en": "to help you",
+          "audio": {
+            "start_ms": 6480,
+            "end_ms": 7200
+          }
+        },
+        {
+          "id": "67:20:5",
+          "words": [
+            8,
+            9,
+            10
+          ],
+          "en": "besides the Most Merciful?",
+          "audio": {
+            "start_ms": 8090,
+            "end_ms": 13120
+          }
+        },
+        {
+          "id": "67:20:6",
+          "words": [
             11,
-            12,
-            13,
+            12
+          ],
+          "en": "The disbelievers are",
+          "audio": {
+            "start_ms": 13560,
+            "end_ms": 14960
+          }
+        },
+        {
+          "id": "67:20:7",
+          "words": [
+            13
+          ],
+          "en": "only",
+          "audio": {
+            "start_ms": 15440,
+            "end_ms": 15840
+          }
+        },
+        {
+          "id": "67:20:8",
+          "words": [
             14,
             15
           ],
-          "en": "The disbelievers are only in delusion.",
+          "en": "in delusion.",
           "audio": {
-            "start_ms": 13560,
+            "start_ms": 16129,
             "end_ms": 19880
-          },
-          "phrases": [
-            {
-              "id": "67:20:3.1",
-              "words": [
-                11,
-                12
-              ],
-              "en": "The disbelievers are",
-              "audio": {
-                "start_ms": 13560,
-                "end_ms": 14960
-              }
-            },
-            {
-              "id": "67:20:3.2",
-              "words": [
-                13
-              ],
-              "en": "only",
-              "audio": {
-                "start_ms": 15440,
-                "end_ms": 15840
-              }
-            },
-            {
-              "id": "67:20:3.3",
-              "words": [
-                14,
-                15
-              ],
-              "en": "in delusion.",
-              "audio": {
-                "start_ms": 16129,
-                "end_ms": 19880
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -4870,146 +3953,98 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:21:1",
           "words": [
             1,
             2,
-            3,
-            4
+            3
           ],
-          "en": "Or who is this one who could provide for you",
+          "en": "Or who is this one who",
           "audio": {
             "start_ms": 0,
-            "end_ms": 4200
-          },
-          "phrases": [
-            {
-              "id": "67:21:1.1",
-              "words": [
-                1,
-                2,
-                3
-              ],
-              "en": "Or who is this one who",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 2630
-              }
-            },
-            {
-              "id": "67:21:1.2",
-              "words": [
-                4
-              ],
-              "en": "could provide for you",
-              "audio": {
-                "start_ms": 3240,
-                "end_ms": 4200
-              }
-            }
-          ]
+            "end_ms": 2630
+          }
         },
         {
           "id": "67:21:2",
           "words": [
-            5,
-            6,
-            7
+            4
           ],
-          "en": "if He withheld His provision?",
+          "en": "could provide for you",
           "audio": {
-            "start_ms": 4450,
-            "end_ms": 6440
-          },
-          "phrases": [
-            {
-              "id": "67:21:2.1",
-              "words": [
-                5
-              ],
-              "en": "if",
-              "audio": {
-                "start_ms": 4450,
-                "end_ms": 4550
-              }
-            },
-            {
-              "id": "67:21:2.2",
-              "words": [
-                6
-              ],
-              "en": "He withheld",
-              "audio": {
-                "start_ms": 4880,
-                "end_ms": 5520
-              }
-            },
-            {
-              "id": "67:21:2.3",
-              "words": [
-                7
-              ],
-              "en": "His provision?",
-              "audio": {
-                "start_ms": 5680,
-                "end_ms": 6440
-              }
-            }
-          ]
+            "start_ms": 3240,
+            "end_ms": 4200
+          }
         },
         {
           "id": "67:21:3",
           "words": [
-            8,
-            9,
-            10,
-            11,
-            12
+            5
           ],
-          "en": "Rather, they persist in arrogance and aversion.",
+          "en": "if",
+          "audio": {
+            "start_ms": 4450,
+            "end_ms": 4550
+          }
+        },
+        {
+          "id": "67:21:4",
+          "words": [
+            6
+          ],
+          "en": "He withheld",
+          "audio": {
+            "start_ms": 4880,
+            "end_ms": 5520
+          }
+        },
+        {
+          "id": "67:21:5",
+          "words": [
+            7
+          ],
+          "en": "His provision?",
+          "audio": {
+            "start_ms": 5680,
+            "end_ms": 6440
+          }
+        },
+        {
+          "id": "67:21:6",
+          "words": [
+            8,
+            9
+          ],
+          "en": "Rather, they persist",
           "audio": {
             "start_ms": 6850,
+            "end_ms": 7960
+          }
+        },
+        {
+          "id": "67:21:7",
+          "words": [
+            10,
+            11
+          ],
+          "en": "in arrogance",
+          "audio": {
+            "start_ms": 8090,
+            "end_ms": 9320
+          }
+        },
+        {
+          "id": "67:21:8",
+          "words": [
+            12
+          ],
+          "en": "and aversion.",
+          "audio": {
+            "start_ms": 10120,
             "end_ms": 14000
-          },
-          "phrases": [
-            {
-              "id": "67:21:3.1",
-              "words": [
-                8,
-                9
-              ],
-              "en": "Rather, they persist",
-              "audio": {
-                "start_ms": 6850,
-                "end_ms": 7960
-              }
-            },
-            {
-              "id": "67:21:3.2",
-              "words": [
-                10,
-                11
-              ],
-              "en": "in arrogance",
-              "audio": {
-                "start_ms": 8090,
-                "end_ms": 9320
-              }
-            },
-            {
-              "id": "67:21:3.3",
-              "words": [
-                12
-              ],
-              "en": "and aversion.",
-              "audio": {
-                "start_ms": 10120,
-                "end_ms": 14000
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -5128,51 +4163,34 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:22:1",
           "words": [
             1,
-            2,
+            2
+          ],
+          "en": "Is the one who walks",
+          "audio": {
+            "start_ms": 0,
+            "end_ms": 1880
+          }
+        },
+        {
+          "id": "67:22:2",
+          "words": [
             3,
             4,
             5
           ],
-          "en": "Is the one who walks bent over on his face",
+          "en": "bent over on his face",
           "audio": {
-            "start_ms": 0,
+            "start_ms": 2160,
             "end_ms": 4560
-          },
-          "phrases": [
-            {
-              "id": "67:22:1.1",
-              "words": [
-                1,
-                2
-              ],
-              "en": "Is the one who walks",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 1880
-              }
-            },
-            {
-              "id": "67:22:1.2",
-              "words": [
-                3,
-                4,
-                5
-              ],
-              "en": "bent over on his face",
-              "audio": {
-                "start_ms": 2160,
-                "end_ms": 4560
-              }
-            }
-          ]
+          }
         },
         {
-          "id": "67:22:2",
+          "id": "67:22:3",
           "words": [
             6
           ],
@@ -5180,74 +4198,43 @@
           "audio": {
             "start_ms": 6120,
             "end_ms": 6880
-          },
-          "phrases": [
-            {
-              "id": "67:22:2.1",
-              "words": [
-                6
-              ],
-              "en": "better guided,",
-              "audio": {
-                "start_ms": 6120,
-                "end_ms": 6880
-              }
-            }
-          ]
+          }
         },
         {
-          "id": "67:22:3",
+          "id": "67:22:4",
           "words": [
             7,
-            8,
-            9,
+            8
+          ],
+          "en": "or the one who walks",
+          "audio": {
+            "start_ms": 8640,
+            "end_ms": 11280
+          }
+        },
+        {
+          "id": "67:22:5",
+          "words": [
+            9
+          ],
+          "en": "upright",
+          "audio": {
+            "start_ms": 11560,
+            "end_ms": 12280
+          }
+        },
+        {
+          "id": "67:22:6",
+          "words": [
             10,
             11,
             12
           ],
-          "en": "or the one who walks upright on a straight path?",
+          "en": "on a straight path?",
           "audio": {
-            "start_ms": 8640,
+            "start_ms": 12600,
             "end_ms": 18680
-          },
-          "phrases": [
-            {
-              "id": "67:22:3.1",
-              "words": [
-                7,
-                8
-              ],
-              "en": "or the one who walks",
-              "audio": {
-                "start_ms": 8640,
-                "end_ms": 11280
-              }
-            },
-            {
-              "id": "67:22:3.2",
-              "words": [
-                9
-              ],
-              "en": "upright",
-              "audio": {
-                "start_ms": 11560,
-                "end_ms": 12280
-              }
-            },
-            {
-              "id": "67:22:3.3",
-              "words": [
-                10,
-                11,
-                12
-              ],
-              "en": "on a straight path?",
-              "audio": {
-                "start_ms": 12600,
-                "end_ms": 18680
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -5366,166 +4353,118 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:23:1",
           "words": [
-            1,
-            2,
-            3,
-            4
+            1
           ],
-          "en": "Say, “He is the One who created you",
+          "en": "Say,",
           "audio": {
             "start_ms": 0,
-            "end_ms": 4400
-          },
-          "phrases": [
-            {
-              "id": "67:23:1.1",
-              "words": [
-                1
-              ],
-              "en": "Say,",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 70
-              }
-            },
-            {
-              "id": "67:23:1.2",
-              "words": [
-                2,
-                3
-              ],
-              "en": "“He is the One who",
-              "audio": {
-                "start_ms": 360,
-                "end_ms": 990
-              }
-            },
-            {
-              "id": "67:23:1.3",
-              "words": [
-                4
-              ],
-              "en": "created you",
-              "audio": {
-                "start_ms": 2720,
-                "end_ms": 4400
-              }
-            }
-          ]
+            "end_ms": 70
+          }
         },
         {
           "id": "67:23:2",
           "words": [
-            5,
-            6,
-            7,
-            8,
-            9
+            2,
+            3
           ],
-          "en": "and made for you hearing, sight, and hearts;",
+          "en": "“He is the One who",
           "audio": {
-            "start_ms": 4720,
-            "end_ms": 9600
-          },
-          "phrases": [
-            {
-              "id": "67:23:2.1",
-              "words": [
-                5
-              ],
-              "en": "and made",
-              "audio": {
-                "start_ms": 4720,
-                "end_ms": 5440
-              }
-            },
-            {
-              "id": "67:23:2.2",
-              "words": [
-                6
-              ],
-              "en": "for you",
-              "audio": {
-                "start_ms": 5560,
-                "end_ms": 5800
-              }
-            },
-            {
-              "id": "67:23:2.3",
-              "words": [
-                7
-              ],
-              "en": "hearing,",
-              "audio": {
-                "start_ms": 6320,
-                "end_ms": 6800
-              }
-            },
-            {
-              "id": "67:23:2.4",
-              "words": [
-                8
-              ],
-              "en": "sight,",
-              "audio": {
-                "start_ms": 6960,
-                "end_ms": 8200
-              }
-            },
-            {
-              "id": "67:23:2.5",
-              "words": [
-                9
-              ],
-              "en": "and hearts;",
-              "audio": {
-                "start_ms": 8400,
-                "end_ms": 9600
-              }
-            }
-          ]
+            "start_ms": 360,
+            "end_ms": 990
+          }
         },
         {
           "id": "67:23:3",
           "words": [
-            10,
-            11,
-            12
+            4
           ],
-          "en": "how little you give thanks!”",
+          "en": "created you",
+          "audio": {
+            "start_ms": 2720,
+            "end_ms": 4400
+          }
+        },
+        {
+          "id": "67:23:4",
+          "words": [
+            5
+          ],
+          "en": "and made",
+          "audio": {
+            "start_ms": 4720,
+            "end_ms": 5440
+          }
+        },
+        {
+          "id": "67:23:5",
+          "words": [
+            6
+          ],
+          "en": "for you",
+          "audio": {
+            "start_ms": 5560,
+            "end_ms": 5800
+          }
+        },
+        {
+          "id": "67:23:6",
+          "words": [
+            7
+          ],
+          "en": "hearing,",
+          "audio": {
+            "start_ms": 6320,
+            "end_ms": 6800
+          }
+        },
+        {
+          "id": "67:23:7",
+          "words": [
+            8
+          ],
+          "en": "sight,",
+          "audio": {
+            "start_ms": 6960,
+            "end_ms": 8200
+          }
+        },
+        {
+          "id": "67:23:8",
+          "words": [
+            9
+          ],
+          "en": "and hearts;",
+          "audio": {
+            "start_ms": 8400,
+            "end_ms": 9600
+          }
+        },
+        {
+          "id": "67:23:9",
+          "words": [
+            10,
+            11
+          ],
+          "en": "how little",
           "audio": {
             "start_ms": 10370,
+            "end_ms": 11350
+          }
+        },
+        {
+          "id": "67:23:10",
+          "words": [
+            12
+          ],
+          "en": "you give thanks!”",
+          "audio": {
+            "start_ms": 12360,
             "end_ms": 15080
-          },
-          "phrases": [
-            {
-              "id": "67:23:3.1",
-              "words": [
-                10,
-                11
-              ],
-              "en": "how little",
-              "audio": {
-                "start_ms": 10370,
-                "end_ms": 11350
-              }
-            },
-            {
-              "id": "67:23:3.2",
-              "words": [
-                12
-              ],
-              "en": "you give thanks!”",
-              "audio": {
-                "start_ms": 12360,
-                "end_ms": 15080
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -5608,106 +4547,74 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:24:1",
           "words": [
-            1,
-            2,
-            3,
-            4,
-            5,
-            6
+            1
           ],
-          "en": "Say, “He is the One who dispersed you throughout the earth,",
+          "en": "Say,",
           "audio": {
             "start_ms": 0,
-            "end_ms": 3360
-          },
-          "phrases": [
-            {
-              "id": "67:24:1.1",
-              "words": [
-                1
-              ],
-              "en": "Say,",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 70
-              }
-            },
-            {
-              "id": "67:24:1.2",
-              "words": [
-                2,
-                3
-              ],
-              "en": "“He is the One who",
-              "audio": {
-                "start_ms": 360,
-                "end_ms": 950
-              }
-            },
-            {
-              "id": "67:24:1.3",
-              "words": [
-                4
-              ],
-              "en": "dispersed you",
-              "audio": {
-                "start_ms": 1360,
-                "end_ms": 2240
-              }
-            },
-            {
-              "id": "67:24:1.4",
-              "words": [
-                5,
-                6
-              ],
-              "en": "throughout the earth,",
-              "audio": {
-                "start_ms": 2530,
-                "end_ms": 3360
-              }
-            }
-          ]
+            "end_ms": 70
+          }
         },
         {
           "id": "67:24:2",
           "words": [
-            7,
-            8
+            2,
+            3
           ],
-          "en": "and to Him you will be gathered.”",
+          "en": "“He is the One who",
+          "audio": {
+            "start_ms": 360,
+            "end_ms": 950
+          }
+        },
+        {
+          "id": "67:24:3",
+          "words": [
+            4
+          ],
+          "en": "dispersed you",
+          "audio": {
+            "start_ms": 1360,
+            "end_ms": 2240
+          }
+        },
+        {
+          "id": "67:24:4",
+          "words": [
+            5,
+            6
+          ],
+          "en": "throughout the earth,",
+          "audio": {
+            "start_ms": 2530,
+            "end_ms": 3360
+          }
+        },
+        {
+          "id": "67:24:5",
+          "words": [
+            7
+          ],
+          "en": "and to Him",
           "audio": {
             "start_ms": 3560,
+            "end_ms": 4000
+          }
+        },
+        {
+          "id": "67:24:6",
+          "words": [
+            8
+          ],
+          "en": "you will be gathered.”",
+          "audio": {
+            "start_ms": 4480,
             "end_ms": 7720
-          },
-          "phrases": [
-            {
-              "id": "67:24:2.1",
-              "words": [
-                7
-              ],
-              "en": "and to Him",
-              "audio": {
-                "start_ms": 3560,
-                "end_ms": 4000
-              }
-            },
-            {
-              "id": "67:24:2.2",
-              "words": [
-                8
-              ],
-              "en": "you will be gathered.”",
-              "audio": {
-                "start_ms": 4480,
-                "end_ms": 7720
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -5781,94 +4688,63 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:25:1",
           "words": [
-            1,
-            2,
-            3,
-            4
+            1
           ],
-          "en": "And they say, “When is this promise,",
+          "en": "And they say,",
           "audio": {
             "start_ms": 0,
-            "end_ms": 3360
-          },
-          "phrases": [
-            {
-              "id": "67:25:1.1",
-              "words": [
-                1
-              ],
-              "en": "And they say,",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 1000
-              }
-            },
-            {
-              "id": "67:25:1.2",
-              "words": [
-                2
-              ],
-              "en": "“When",
-              "audio": {
-                "start_ms": 1400,
-                "end_ms": 1720
-              }
-            },
-            {
-              "id": "67:25:1.3",
-              "words": [
-                3,
-                4
-              ],
-              "en": "is this promise,",
-              "audio": {
-                "start_ms": 1970,
-                "end_ms": 3360
-              }
-            }
-          ]
+            "end_ms": 1000
+          }
         },
         {
           "id": "67:25:2",
           "words": [
-            5,
-            6,
-            7
+            2
           ],
-          "en": "if you are truthful?”",
+          "en": "“When",
+          "audio": {
+            "start_ms": 1400,
+            "end_ms": 1720
+          }
+        },
+        {
+          "id": "67:25:3",
+          "words": [
+            3,
+            4
+          ],
+          "en": "is this promise,",
+          "audio": {
+            "start_ms": 1970,
+            "end_ms": 3360
+          }
+        },
+        {
+          "id": "67:25:4",
+          "words": [
+            5,
+            6
+          ],
+          "en": "if you are",
           "audio": {
             "start_ms": 3430,
+            "end_ms": 5520
+          }
+        },
+        {
+          "id": "67:25:5",
+          "words": [
+            7
+          ],
+          "en": "truthful?”",
+          "audio": {
+            "start_ms": 6720,
             "end_ms": 9800
-          },
-          "phrases": [
-            {
-              "id": "67:25:2.1",
-              "words": [
-                5,
-                6
-              ],
-              "en": "if you are",
-              "audio": {
-                "start_ms": 3430,
-                "end_ms": 5520
-              }
-            },
-            {
-              "id": "67:25:2.2",
-              "words": [
-                7
-              ],
-              "en": "truthful?”",
-              "audio": {
-                "start_ms": 6720,
-                "end_ms": 9800
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -5960,98 +4836,65 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:26:1",
           "words": [
-            1,
-            2,
-            3,
-            4,
-            5
+            1
           ],
-          "en": "Say, “The knowledge is only with Allah,",
+          "en": "Say,",
           "audio": {
             "start_ms": 0,
-            "end_ms": 4560
-          },
-          "phrases": [
-            {
-              "id": "67:26:1.1",
-              "words": [
-                1
-              ],
-              "en": "Say,",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 70
-              }
-            },
-            {
-              "id": "67:26:1.2",
-              "words": [
-                2,
-                3
-              ],
-              "en": "“The knowledge is only",
-              "audio": {
-                "start_ms": 400,
-                "end_ms": 2760
-              }
-            },
-            {
-              "id": "67:26:1.3",
-              "words": [
-                4,
-                5
-              ],
-              "en": "with Allah,",
-              "audio": {
-                "start_ms": 3570,
-                "end_ms": 4560
-              }
-            }
-          ]
+            "end_ms": 70
+          }
         },
         {
           "id": "67:26:2",
           "words": [
+            2,
+            3
+          ],
+          "en": "“The knowledge is only",
+          "audio": {
+            "start_ms": 400,
+            "end_ms": 2760
+          }
+        },
+        {
+          "id": "67:26:3",
+          "words": [
+            4,
+            5
+          ],
+          "en": "with Allah,",
+          "audio": {
+            "start_ms": 3570,
+            "end_ms": 4560
+          }
+        },
+        {
+          "id": "67:26:4",
+          "words": [
             6,
-            7,
+            7
+          ],
+          "en": "and I am only",
+          "audio": {
+            "start_ms": 4720,
+            "end_ms": 8600
+          }
+        },
+        {
+          "id": "67:26:5",
+          "words": [
             8,
             9
           ],
-          "en": "and I am only a clear warner.”",
+          "en": "a clear warner.”",
           "audio": {
-            "start_ms": 4720,
+            "start_ms": 8930,
             "end_ms": 13520
-          },
-          "phrases": [
-            {
-              "id": "67:26:2.1",
-              "words": [
-                6,
-                7
-              ],
-              "en": "and I am only",
-              "audio": {
-                "start_ms": 4720,
-                "end_ms": 8600
-              }
-            },
-            {
-              "id": "67:26:2.2",
-              "words": [
-                8,
-                9
-              ],
-              "en": "a clear warner.”",
-              "audio": {
-                "start_ms": 8930,
-                "end_ms": 13520
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -6179,57 +5022,42 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:27:1",
           "words": [
-            1,
-            2,
-            3
+            1
           ],
-          "en": "But when they see it close at hand,",
+          "en": "But when",
           "audio": {
             "start_ms": 0,
-            "end_ms": 2960
-          },
-          "phrases": [
-            {
-              "id": "67:27:1.1",
-              "words": [
-                1
-              ],
-              "en": "But when",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 920
-              }
-            },
-            {
-              "id": "67:27:1.2",
-              "words": [
-                2
-              ],
-              "en": "they see it",
-              "audio": {
-                "start_ms": 1480,
-                "end_ms": 2120
-              }
-            },
-            {
-              "id": "67:27:1.3",
-              "words": [
-                3
-              ],
-              "en": "close at hand,",
-              "audio": {
-                "start_ms": 2200,
-                "end_ms": 2960
-              }
-            }
-          ]
+            "end_ms": 920
+          }
         },
         {
           "id": "67:27:2",
+          "words": [
+            2
+          ],
+          "en": "they see it",
+          "audio": {
+            "start_ms": 1480,
+            "end_ms": 2120
+          }
+        },
+        {
+          "id": "67:27:3",
+          "words": [
+            3
+          ],
+          "en": "close at hand,",
+          "audio": {
+            "start_ms": 2200,
+            "end_ms": 2960
+          }
+        },
+        {
+          "id": "67:27:4",
           "words": [
             4,
             5,
@@ -6240,77 +5068,43 @@
           "audio": {
             "start_ms": 3720,
             "end_ms": 8720
-          },
-          "phrases": [
-            {
-              "id": "67:27:2.1",
-              "words": [
-                4,
-                5,
-                6,
-                7
-              ],
-              "en": "the faces of those who disbelieved will be distressed,",
-              "audio": {
-                "start_ms": 3720,
-                "end_ms": 8720
-              }
-            }
-          ]
+          }
         },
         {
-          "id": "67:27:3",
+          "id": "67:27:5",
           "words": [
-            8,
+            8
+          ],
+          "en": "and it will be said,",
+          "audio": {
+            "start_ms": 8960,
+            "end_ms": 9640
+          }
+        },
+        {
+          "id": "67:27:6",
+          "words": [
             9,
-            10,
+            10
+          ],
+          "en": "“This is what",
+          "audio": {
+            "start_ms": 9730,
+            "end_ms": 10550
+          }
+        },
+        {
+          "id": "67:27:7",
+          "words": [
             11,
             12,
             13
           ],
-          "en": "and it will be said, “This is what you used to call for.”",
+          "en": "you used to call for.”",
           "audio": {
-            "start_ms": 8960,
+            "start_ms": 11120,
             "end_ms": 17520
-          },
-          "phrases": [
-            {
-              "id": "67:27:3.1",
-              "words": [
-                8
-              ],
-              "en": "and it will be said,",
-              "audio": {
-                "start_ms": 8960,
-                "end_ms": 9640
-              }
-            },
-            {
-              "id": "67:27:3.2",
-              "words": [
-                9,
-                10
-              ],
-              "en": "“This is what",
-              "audio": {
-                "start_ms": 9730,
-                "end_ms": 10550
-              }
-            },
-            {
-              "id": "67:27:3.3",
-              "words": [
-                11,
-                12,
-                13
-              ],
-              "en": "you used to call for.”",
-              "audio": {
-                "start_ms": 11120,
-                "end_ms": 17520
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -6456,194 +5250,131 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:28:1",
           "words": [
-            1,
-            2
+            1
           ],
-          "en": "Say, “Have you considered:",
+          "en": "Say,",
           "audio": {
             "start_ms": 0,
-            "end_ms": 1400
-          },
-          "phrases": [
-            {
-              "id": "67:28:1.1",
-              "words": [
-                1
-              ],
-              "en": "Say,",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 70
-              }
-            },
-            {
-              "id": "67:28:1.2",
-              "words": [
-                2
-              ],
-              "en": "“Have you considered:",
-              "audio": {
-                "start_ms": 720,
-                "end_ms": 1400
-              }
-            }
-          ]
+            "end_ms": 70
+          }
         },
         {
           "id": "67:28:2",
           "words": [
-            3,
-            4,
-            5,
-            6,
-            7
+            2
           ],
-          "en": "if Allah were to destroy me and those with me,",
+          "en": "“Have you considered:",
           "audio": {
-            "start_ms": 1410,
-            "end_ms": 5560
-          },
-          "phrases": [
-            {
-              "id": "67:28:2.1",
-              "words": [
-                3
-              ],
-              "en": "if",
-              "audio": {
-                "start_ms": 1410,
-                "end_ms": 1510
-              }
-            },
-            {
-              "id": "67:28:2.2",
-              "words": [
-                4,
-                5
-              ],
-              "en": "Allah were to destroy me",
-              "audio": {
-                "start_ms": 2200,
-                "end_ms": 3190
-              }
-            },
-            {
-              "id": "67:28:2.3",
-              "words": [
-                6,
-                7
-              ],
-              "en": "and those with me,",
-              "audio": {
-                "start_ms": 3760,
-                "end_ms": 5560
-              }
-            }
-          ]
+            "start_ms": 720,
+            "end_ms": 1400
+          }
         },
         {
           "id": "67:28:3",
           "words": [
-            8,
-            9
+            3
           ],
-          "en": "or have mercy on us,",
+          "en": "if",
           "audio": {
-            "start_ms": 5650,
-            "end_ms": 6680
-          },
-          "phrases": [
-            {
-              "id": "67:28:3.1",
-              "words": [
-                8
-              ],
-              "en": "or",
-              "audio": {
-                "start_ms": 5650,
-                "end_ms": 5750
-              }
-            },
-            {
-              "id": "67:28:3.2",
-              "words": [
-                9
-              ],
-              "en": "have mercy on us,",
-              "audio": {
-                "start_ms": 6040,
-                "end_ms": 6680
-              }
-            }
-          ]
+            "start_ms": 1410,
+            "end_ms": 1510
+          }
         },
         {
           "id": "67:28:4",
           "words": [
-            10,
-            11,
-            12,
+            4,
+            5
+          ],
+          "en": "Allah were to destroy me",
+          "audio": {
+            "start_ms": 2200,
+            "end_ms": 3190
+          }
+        },
+        {
+          "id": "67:28:5",
+          "words": [
+            6,
+            7
+          ],
+          "en": "and those with me,",
+          "audio": {
+            "start_ms": 3760,
+            "end_ms": 5560
+          }
+        },
+        {
+          "id": "67:28:6",
+          "words": [
+            8
+          ],
+          "en": "or",
+          "audio": {
+            "start_ms": 5650,
+            "end_ms": 5750
+          }
+        },
+        {
+          "id": "67:28:7",
+          "words": [
+            9
+          ],
+          "en": "have mercy on us,",
+          "audio": {
+            "start_ms": 6040,
+            "end_ms": 6680
+          }
+        },
+        {
+          "id": "67:28:8",
+          "words": [
+            10
+          ],
+          "en": "who then",
+          "audio": {
+            "start_ms": 6920,
+            "end_ms": 7240
+          }
+        },
+        {
+          "id": "67:28:9",
+          "words": [
+            11
+          ],
+          "en": "can protect",
+          "audio": {
+            "start_ms": 8080,
+            "end_ms": 8920
+          }
+        },
+        {
+          "id": "67:28:10",
+          "words": [
+            12
+          ],
+          "en": "the disbelievers",
+          "audio": {
+            "start_ms": 9930,
+            "end_ms": 10030
+          }
+        },
+        {
+          "id": "67:28:11",
+          "words": [
             13,
             14,
             15
           ],
-          "en": "who then can protect the disbelievers from a painful punishment?”",
+          "en": "from a painful punishment?”",
           "audio": {
-            "start_ms": 6920,
+            "start_ms": 15650,
             "end_ms": 20320
-          },
-          "phrases": [
-            {
-              "id": "67:28:4.1",
-              "words": [
-                10
-              ],
-              "en": "who then",
-              "audio": {
-                "start_ms": 6920,
-                "end_ms": 7240
-              }
-            },
-            {
-              "id": "67:28:4.2",
-              "words": [
-                11
-              ],
-              "en": "can protect",
-              "audio": {
-                "start_ms": 8080,
-                "end_ms": 8920
-              }
-            },
-            {
-              "id": "67:28:4.3",
-              "words": [
-                12
-              ],
-              "en": "the disbelievers",
-              "audio": {
-                "start_ms": 9930,
-                "end_ms": 10030
-              }
-            },
-            {
-              "id": "67:28:4.4",
-              "words": [
-                13,
-                14,
-                15
-              ],
-              "en": "from a painful punishment?”",
-              "audio": {
-                "start_ms": 15650,
-                "end_ms": 20320
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -6771,148 +5502,99 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:29:1",
           "words": [
-            1,
-            2,
-            3,
-            4,
-            5
+            1
           ],
-          "en": "Say, “He is the Most Merciful; we believe in Him,",
+          "en": "Say,",
           "audio": {
             "start_ms": 0,
-            "end_ms": 4230
-          },
-          "phrases": [
-            {
-              "id": "67:29:1.1",
-              "words": [
-                1
-              ],
-              "en": "Say,",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 70
-              }
-            },
-            {
-              "id": "67:29:1.2",
-              "words": [
-                2,
-                3
-              ],
-              "en": "“He is the Most Merciful;",
-              "audio": {
-                "start_ms": 400,
-                "end_ms": 1840
-              }
-            },
-            {
-              "id": "67:29:1.3",
-              "words": [
-                4,
-                5
-              ],
-              "en": "we believe in Him,",
-              "audio": {
-                "start_ms": 2400,
-                "end_ms": 4230
-              }
-            }
-          ]
+            "end_ms": 70
+          }
         },
         {
           "id": "67:29:2",
           "words": [
-            6,
-            7
+            2,
+            3
           ],
-          "en": "and upon Him we rely.",
+          "en": "“He is the Most Merciful;",
           "audio": {
-            "start_ms": 4480,
-            "end_ms": 6640
-          },
-          "phrases": [
-            {
-              "id": "67:29:2.1",
-              "words": [
-                6
-              ],
-              "en": "and upon Him",
-              "audio": {
-                "start_ms": 4480,
-                "end_ms": 5320
-              }
-            },
-            {
-              "id": "67:29:2.2",
-              "words": [
-                7
-              ],
-              "en": "we rely.",
-              "audio": {
-                "start_ms": 5520,
-                "end_ms": 6640
-              }
-            }
-          ]
+            "start_ms": 400,
+            "end_ms": 1840
+          }
         },
         {
           "id": "67:29:3",
           "words": [
-            8,
+            4,
+            5
+          ],
+          "en": "we believe in Him,",
+          "audio": {
+            "start_ms": 2400,
+            "end_ms": 4230
+          }
+        },
+        {
+          "id": "67:29:4",
+          "words": [
+            6
+          ],
+          "en": "and upon Him",
+          "audio": {
+            "start_ms": 4480,
+            "end_ms": 5320
+          }
+        },
+        {
+          "id": "67:29:5",
+          "words": [
+            7
+          ],
+          "en": "we rely.",
+          "audio": {
+            "start_ms": 5520,
+            "end_ms": 6640
+          }
+        },
+        {
+          "id": "67:29:6",
+          "words": [
+            8
+          ],
+          "en": "So you will soon know",
+          "audio": {
+            "start_ms": 7440,
+            "end_ms": 8720
+          }
+        },
+        {
+          "id": "67:29:7",
+          "words": [
             9,
-            10,
+            10
+          ],
+          "en": "who it is",
+          "audio": {
+            "start_ms": 9050,
+            "end_ms": 9760
+          }
+        },
+        {
+          "id": "67:29:8",
+          "words": [
             11,
             12,
             13
           ],
-          "en": "So you will soon know who it is that is in clear error.”",
+          "en": "that is in clear error.”",
           "audio": {
-            "start_ms": 7440,
+            "start_ms": 9890,
             "end_ms": 15680
-          },
-          "phrases": [
-            {
-              "id": "67:29:3.1",
-              "words": [
-                8
-              ],
-              "en": "So you will soon know",
-              "audio": {
-                "start_ms": 7440,
-                "end_ms": 8720
-              }
-            },
-            {
-              "id": "67:29:3.2",
-              "words": [
-                9,
-                10
-              ],
-              "en": "who it is",
-              "audio": {
-                "start_ms": 9050,
-                "end_ms": 9760
-              }
-            },
-            {
-              "id": "67:29:3.3",
-              "words": [
-                11,
-                12,
-                13
-              ],
-              "en": "that is in clear error.”",
-              "audio": {
-                "start_ms": 9890,
-                "end_ms": 15680
-              }
-            }
-          ]
+          }
         }
       ]
     },
@@ -7013,132 +5695,86 @@
           }
         }
       ],
-      "clauses": [
+      "chunks": [
         {
           "id": "67:30:1",
           "words": [
-            1,
-            2
+            1
           ],
-          "en": "Say, “Have you considered:",
+          "en": "Say,",
           "audio": {
             "start_ms": 0,
-            "end_ms": 1480
-          },
-          "phrases": [
-            {
-              "id": "67:30:1.1",
-              "words": [
-                1
-              ],
-              "en": "Say,",
-              "audio": {
-                "start_ms": 0,
-                "end_ms": 70
-              }
-            },
-            {
-              "id": "67:30:1.2",
-              "words": [
-                2
-              ],
-              "en": "“Have you considered:",
-              "audio": {
-                "start_ms": 800,
-                "end_ms": 1480
-              }
-            }
-          ]
+            "end_ms": 70
+          }
         },
         {
           "id": "67:30:2",
           "words": [
-            3,
-            4,
-            5,
-            6
+            2
           ],
-          "en": "if your water were to sink away,",
+          "en": "“Have you considered:",
           "audio": {
-            "start_ms": 1490,
-            "end_ms": 5840
-          },
-          "phrases": [
-            {
-              "id": "67:30:2.1",
-              "words": [
-                3
-              ],
-              "en": "if",
-              "audio": {
-                "start_ms": 1490,
-                "end_ms": 1590
-              }
-            },
-            {
-              "id": "67:30:2.2",
-              "words": [
-                4,
-                5,
-                6
-              ],
-              "en": "your water were to sink away,",
-              "audio": {
-                "start_ms": 1880,
-                "end_ms": 5840
-              }
-            }
-          ]
+            "start_ms": 800,
+            "end_ms": 1480
+          }
         },
         {
           "id": "67:30:3",
           "words": [
-            7,
-            8,
+            3
+          ],
+          "en": "if",
+          "audio": {
+            "start_ms": 1490,
+            "end_ms": 1590
+          }
+        },
+        {
+          "id": "67:30:4",
+          "words": [
+            4,
+            5,
+            6
+          ],
+          "en": "your water were to sink away,",
+          "audio": {
+            "start_ms": 1880,
+            "end_ms": 5840
+          }
+        },
+        {
+          "id": "67:30:5",
+          "words": [
+            7
+          ],
+          "en": "who then",
+          "audio": {
+            "start_ms": 6520,
+            "end_ms": 7000
+          }
+        },
+        {
+          "id": "67:30:6",
+          "words": [
+            8
+          ],
+          "en": "could bring you",
+          "audio": {
+            "start_ms": 8440,
+            "end_ms": 8880
+          }
+        },
+        {
+          "id": "67:30:7",
+          "words": [
             9,
             10
           ],
-          "en": "who then could bring you flowing water?”",
+          "en": "flowing water?”",
           "audio": {
-            "start_ms": 6520,
+            "start_ms": 10160,
             "end_ms": 18520
-          },
-          "phrases": [
-            {
-              "id": "67:30:3.1",
-              "words": [
-                7
-              ],
-              "en": "who then",
-              "audio": {
-                "start_ms": 6520,
-                "end_ms": 7000
-              }
-            },
-            {
-              "id": "67:30:3.2",
-              "words": [
-                8
-              ],
-              "en": "could bring you",
-              "audio": {
-                "start_ms": 8440,
-                "end_ms": 8880
-              }
-            },
-            {
-              "id": "67:30:3.3",
-              "words": [
-                9,
-                10
-              ],
-              "en": "flowing water?”",
-              "audio": {
-                "start_ms": 10160,
-                "end_ms": 18520
-              }
-            }
-          ]
+          }
         }
       ]
     }

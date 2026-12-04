@@ -1,178 +1,211 @@
-# quran-annotations
+# Quran Arabic phrase-chunk annotation (Bangla + English)
 
-Annotation layer for the whole Quran: for every ayah, **clauses → phrases → one
-English fragment per phrase**, fragments in Arabic word order. The annotation file
-is the dataset's single record of truth; everything else is either a read-only
-source (never modified) or a deterministic, regenerable view.
+**Conventions v4.0** — smallest valid Arabic syntactic-semantic chunks, with mandatory
+Allah / Rabb / ilah terminology.
 
-Scope: whole Quran (6,236 ayahs / 77,432 real words). English is the base layer;
-**Bangla rides along as a separate overlay** (`annotations/bn/`), never as a slot
-inside the English file (see `annotations/SCHEMA.md`).
+This project annotates Quran ayahs as **small, contiguous Arabic syntactic / semantic
+chunks**. The goal is not clause segmentation and not word-by-word glossing. A chunk should
+be the smallest meaningful unit that preserves its local Arabic grammatical relationship.
+The English and Bangla fragments are translations of exactly the same Arabic span. A chunk
+must preserve the minimum local grammatical dependency needed for meaning; a small average
+word count is not enough. English outputs must use Allah / Rabb / ilah, never God / Lord / deity.
+Bangla outputs must use আল্লাহ / রব / ইলাহ, never ঈশ্বর / প্রভু / খোদা.
 
-## Layout
+New annotation shape:
 
-```
-quran-annotations/
-├── sources.lock.yaml        pinned read-only sources (sha256, role, license status)
-├── CONVENTIONS.md           the only rules document; enters the annotation package
-├── prompts/
-│   ├── annotate_ayah.md       the per-ayah LLM prompt template (the only segmentation step)
-│   └── annotate_ayah_bn.md    the per-ayah Bangla gloss prompt (second pass, overlay)
-├── annotations/
-│   ├── SCHEMA.md              file contract for surah-NNN.json + language overlays
-│   ├── surah-067.json         SAMPLE: English, replaying the hand-edited prototype
-│   │                          (333 words / 213 phrases / 86 clauses) — dummy for format
-│   └── bn/
-│       └── surah-067.json     SAMPLE: Bangla overlay — separate file, mirrors the English
-│                              spans exactly, hand-edited bn fragments replayed
-├── tools/
-│   └── collect.py             merge raw LLM output (--lang en segmentation / --lang bn gloss)
-├── build.py                   sources + annotations -> data/surah-NNN.json + data/bn/ overlays
-├── qa.py                      hard fences + cross-checks (exit 1 on any FAIL)
-├── data/                      generated views (regenerable, never hand-edited)
-└── sources/                   the read-only layer (see sources/README.md)
+```json
+{
+  "67:1": [
+    {"words": [1], "en": "Blessed is", "bn": "বরকতময়"},
+    {"words": [2], "en": "the One who", "bn": "যিনি"}
+  ]
+}
 ```
 
-## Pilot quickstart (combined English + Bangla pass, Claude Haiku 5.5 via OpenRouter)
+The model returns one-based source-word positions, not copied Arabic text. The pipeline
+reconstructs the exact Arabic from the pinned source, checks full word coverage, stores flat
+`chunks[]`, and creates separate English and Bangla files. Legacy `clauses[].phrases[]`
+files remain readable by QA and build tools.
+
+## 1. Setup
+
+Python 3.10+; no Python packages are required (stdlib only).
 
 ```bash
-export OPENROUTER_API_KEY=sk-or-...
-python3 tools/run_llm.py --pilot pilot.txt --tag pilot1 --dry-run   # inspect the prompt, no cost
-python3 tools/run_llm.py --pilot pilot.txt --tag pilot1             # run, validate, merge
-python3 qa.py --annotations-dir runs/pilot1/annotations --no-baseline
-python3 tools/chunker_report.py --annotations-dir runs/pilot1/annotations --out runs/pilot1/chunker_report.md
+python3 --version
 ```
 
-- One call per batch of consecutive ayahs (<= 220 words, <= 8 ayahs); one reply carries English **and**
-  Bangla per phrase; `collect.py` splits it into the two files (identical spans).
-- Resumable: validated ayahs are cached in `runs/<tag>/raw/`; re-running only pays for the rest.
-  Every API reply is logged in `runs/<tag>/calls.jsonl`; token use and an extrapolated whole-Quran cost
-  are printed at the end.
-- Pilots write to `runs/<tag>/annotations/`, never over the hand-edited Surah 67 sample
-  (`collect.py` refuses unless `--force`).
-- The chunker file is never shown to the model; it is only used by `qa.py` / `chunker_report.py` afterwards.
-  It covers surahs 1-8, 59-114 (and part of 9), not e.g. Surah 36.
-- Each output phrase carries `ar` (its Arabic words copied from the input). Word positions are derived by
-  aligning the copies with the source, so the model never does index arithmetic; a copy that does not match
-  is rejected and retried.
-- Granularity: an ayah whose phrases are too coarse (mean > 2.4 Arabic words per phrase, or one phrase per clause)
-  or that has a clause longer than 6 words (`--max-clause-words`), gets one finer re-run (`--coarse-retries 0` disables); the better result is kept. Ayahs still coarse are listed in
-  `runs/<tag>/coarse.json`. This never blocks an ayah and sets no hard phrase-size limit.
-- `python3 tools/review_flags.py --annotations-dir runs/<tag>/annotations --out runs/<tag>/review_flags.md` prints
-  granularity numbers per surah next to the Mulk prototype's, and lists ayahs to review first (Bangla address register
-  differs from the reference; a phrase that looks like it dropped a word). Heuristic, never blocks.
-- The prompt tells the model the Bangla address register (respectful আপনি/…ুন vs plain তুমি/বল), computed from the
-  Bangla reference translation of each ayah.
-- Model routing: ayahs longer than 40 words (99 in the Quran) go one by one to `--long-model` (default Claude Sonnet 5.5);
-  everything else is batched on `--model` (Haiku 5.5). After the Haiku passes, ayahs still flagged (too coarse, or the
-  heuristic says meaning may be dropped / moved / doubled) get one run on `--escalate-model`; the better result is kept.
-  Empty string disables either. Remaining flags: `runs/<tag>/flags.json`. The chunker is NOT used to choose these
-  ayahs, so it stays an independent audit. Provenance records every model used.
-- Optional `tools/conform_chunker.py --annotations-dir runs/<tag>/annotations`: splits a clause wherever a chunker
-  boundary falls on a phrase end inside it (English and Bangla identically; nothing is re-translated) and lists the
-  boundaries that fall inside a phrase, which need a reviewer. It makes "clause ends also chunker ends" non-independent
-  for the ayahs it touches (`conformed: [...]` is recorded); the planned EQTB/waqf fences remain independent.
-- Choosing the long-ayah threshold from data: `tools/sample_ayahs.py --out band_sample.txt --exclude pilot.txt` draws
-  a stratified sample (by Arabic words per ayah) from chunker-covered ayahs; run it on a model with
-  `--long-model '' --escalate-model '' --coarse-retries 0` and read the "By ayah length" table of
-  `tools/chunker_report.py`. Output budgets are automatic (about 60 tokens per word, floor 4000).
-- The old two-pass prompts live in `prompts/two-pass/` as a fallback.
-
-## Quickstart (sample)
+For live model calls, create an API key in OpenRouter and configure it:
 
 ```bash
-python3 qa.py                 # verify sources + annotations (en + bn, surah 67 sample)
-python3 build.py --surah 67   # regenerate data/surah-067.json (joins text, wbw,
-                              # translation, recitation windows) and, when the
-                              # overlay exists, data/bn/surah-067.json
+export OPENROUTER_API_KEY="sk-or-..."
 ```
 
-Both scripts are stdlib-only Python 3, offline and deterministic.
+The default model is `openai/gpt-6-luna`, called through OpenRouter's OpenAI-compatible
+Chat Completions endpoint. The script uses the OpenRouter model slug, not the bare `gpt-6-luna` name.
 
-## Pipeline (segmentation LLM pass + per-language gloss passes)
+## 2. Live smoke test (OpenRouter API; low-cost model)
 
-1. **Lock** — sources live under `sources/` and are pinned in `sources.lock.yaml`.
-   Never modify them; `qa.py` verifies every sha256 before anything else.
-2. **Annotate** — for each ayah, fill the template in `prompts/annotate_ayah.md`
-   (words + wbw glosses + whole-ayah translation + `CONVENTIONS.md` attached) and
-   send it to the LLM. The model returns JSON only. This is the only step that
-   decides segmentation.
-3. **Collect** — `python3 tools/collect.py --surah N --file llm_output.json`
-   merges the reply into `annotations/surah-NNN.json` with `status: auto`
-   (refuses to overwrite `reviewed` ayahs).
-4. **Fence** — `python3 qa.py --surah N`: tiling assertions, wbw coverage,
-   chunker-boundary subset check, baseline replay for surah 67.
-   Failures go back to re-annotation or `status: needs_human`.
-5. **Bangla overlay** — for each fenced ayah, fill the template in
-   `prompts/annotate_ayah_bn.md` (words + wbw + the existing phrase list + the
-   whole-ayah Bangla reference translation) and send it to the LLM. The model
-   returns one Bangla fragment per phrase, in order — it never re-segments. Merge
-   with `python3 tools/collect.py --surah N --file llm_output_bn.json --lang bn`
-   (aborts on count mismatch or missing English ayah), then `qa.py` re-checks:
-   structural identity with the English file, Bengali script required / Arabic
-   script forbidden, bn wbw coverage, translation_bn completeness.
-6. **Review** — human review flips `auto` → `reviewed` (flagged ayahs + a sample),
-   per language: the English file and the bn overlay carry independent statuses.
-7. **Build** — `python3 build.py --surah N` regenerates the reader view
-   (`data/surah-NNN.json`), including highlight windows joined from any reciter
-   file with segments `[word_no, start_ms, end_ms]`, plus the separate Bangla
-   overlay view `data/bn/surah-NNN.json` when the overlay file exists.
+The primary smoke test makes real model calls using `openai/gpt-6-luna` through OpenRouter.
+It includes these required ayahs:
 
-## What the annotation layer does NOT contain
+- Al-Baqarah: 2:255, 2:282, 2:286
+- An-Nisa: 4:176
+- Al-Ma'idah: 5:106–107
 
-- No linguistic tags, no i'rab groups, no chunker output, no mined statistics —
-  the LLM never sees any of these (anti-circularity).
-- No glossary: word-by-word glosses already arrive per word, and the same-Arabic /
-  same-English drift check lives in the **separate whole-Quran glossary project**,
-  which consumes the (Arabic phrase → English fragment) pairs mined from finished
-  annotations. Frequent agreements become draft glossary rows; conflicts become a
-  curation queue. The glossary project, once published, will be referenced from
-  `sources.lock.yaml` like any other read-only source — never embedded.
+It also includes **all 30 ayahs of Surah Al-Mulk** (the complete bundled prototype/reference
+surah) and selects at least two ayahs from each 10-word length band (1–10 through 121–130)
+where enough ayahs exist. All fixed ayahs and the Al-Mulk ayahs count toward their bands. The source corpus has only one ayah in
+81–90 words, none in 91–120, and only one in 121–130, so those bands cannot provide two
+distinct examples. The sample manifest records the actual selections and word counts.
 
-## Verified facts baked into the code
+```bash
+export OPENROUTER_API_KEY="sk-or-..."
+./smoke_test.sh
+```
 
-- Word numbering: the keyed text/wbw sources count the ayah-end marker as the last
-  key, so `keyed_max == real_max + 1`; annotations and recitation timestamps use
-  **real word numbers** (whole Quran: 83,668 keyed entries → 77,432 real words).
-- wbw glosses are missing for exactly 3 real word positions (`2:181:4`, `8:6:5`,
-  `13:37:9`) — rendered as `null`, asserted by `qa.py`. The Bangla wbw source is
-  missing exactly the same 3 positions (`KNOWN_MISSING_WBW_BN`).
-- Bangla is fully sourced in the overlay view: `build.py` joins the whole-Quran
-  Bangla translation (`translation_bn`) and per-word Bangla glosses (`wbw_bn`)
-  into `data/bn/surah-NNN.json`; the base view stays English-only.
-- Recitation: 5,824/6,236 ayahs align 1:1 with segments; the rest carry extra
-  short fragments (pauses / aligner artifacts). `build.py` applies the documented
-  fallback (<100 ms → merge into nearest word; longer extras → time-order mapping;
-  leftovers reported). Timestamps stay in milliseconds — any reciter file with the
-  same shape joins for free.
-- Chunker (`sources/chunker/quranic-treebank-0.4-chunks.tsv` — the Quranic Arabic
-  Corpus treebank 0.4 chunks layer; role: QA cross-check only): on surah 67 its 56
-  boundaries are a strict subset of the 86 clause boundaries — asserted per ayah
-  by `qa.py` wherever the chunker has coverage.
-- Highlight windows are pure arithmetic: `window(phrase) = [first word start, last
-  word end]`. Example from the sample: phrase `67:1:1.1` (word 1) → `0–920 ms`.
+The live test uses one ayah per request, `openai/gpt-6-luna` for every length, reasoning off,
+no premium-model escalation, and no automatic granularity refinement. The model returns word
+positions instead of Arabic copies. If a Bangla fragment is blank, the runner requests only
+that missing translation while keeping all chunk boundaries fixed. It then validates word
+coverage, mandatory Allah/Rabb/ilah terminology, Bangla overlay alignment, source hashes,
+review candidates, chunker diagnostics, and generated reader data. OpenRouter reports actual
+token usage and cost in the runner output. Full attempts and retry resolutions are archived.
 
-## Planned fences (not yet implemented)
+Results are written to `runs/gpt6_luna_v6_smoke/`. To use a different tag, set `TAG` before
+running the script. Re-running with the same tag deletes and recreates that generated run
+directory.
 
-- EQTB clause starts ≈ annotation clause starts (`sources/eqtb/Quranic.csv`).
-- Waqf marks → clause starts (15/15 held on the prototype).
+## 2a. Offline pipeline test (no API key; no model calls)
 
-## License status
+The offline test replays the bundled Al-Mulk prototype through the flat-chunk pipeline.
+It checks parsing, Arabic-word alignment, storage, merge, and QA without calling an LLM.
 
-Every family in `sources.lock.yaml` carries `license: unverified-pending` plus a
-specific note. Known so far: the Quranic Arabic Corpus morphology file is GPL with
-Tanzil text under CC BY-ND 3.0 (per its header); the chunker file states no license.
-Resolve all before any publication.
+```bash
+./smoke_test_offline.sh
+```
 
-## Sample file provenance
+Expected: 30 ayahs and 333 Arabic words validate; the replay contains 213 chunks. The
+chunker report is diagnostic only: its boundaries are not treated as required phrase
+boundaries.
 
-`annotations/surah-067.json` is a **dummy demonstrating the format**: it replays
-the hand-edited Surah 67 prototype (`sources/reference/mulk_spec.json`) into this
-schema, verified against the recitation alignment. `annotations/bn/surah-067.json`
-replays the same prototype's hand-edited Bangla fragments into the overlay
-contract (separate file by design). In production, files are produced by the LLM
-steps (`status: auto`) and become `reviewed` only after human review. The
-overlay view additionally carries the sourced Bangla joins — `translation_bn`
-(whole-ayah translation, `sources/translation/quran-bn-dr-abu-bakr-muhammad-zakaria-simple.json`)
-and `words[].wbw_bn` (per-word glosses, `sources/wbw/bangla-wbw-translation.json`);
-`bn_assembled` remains the draft fragment reading.
+## 3. Dry run, then annotate a small pilot
+
+Inspect the prompt without making an API call:
+
+```bash
+python3 tools/run_llm.py --ayahs 67:1-3 --tag dry_preview --dry-run
+```
+
+Run a small live pilot:
+
+```bash
+python3 tools/run_llm.py --ayahs 67:1-3 --tag pilot_chunks
+python3 qa.py --surah 67 --annotations-dir runs/pilot_chunks/annotations
+python3 tools/review_flags.py --annotations-dir runs/pilot_chunks/annotations --out runs/pilot_chunks/review_flags.md
+```
+
+`tools/run_llm.py` is resumable. Validated ayahs are saved in `runs/<tag>/raw/`. Re-running
+with the same tag skips completed ayahs. New output is written under `runs/<tag>/`, not to
+`annotations/`, unless `--out-dir` explicitly directs it elsewhere.
+
+## 4. Main pipeline
+
+1. **Prompt** — the model sees Arabic words, English/Bangla word glosses, whole-ayah
+   translations, and `CONVENTIONS.md`. It does not see chunker/treebank output or linguistic
+   annotation labels.
+2. **Segment** — model returns a flat ordered list of `{words, en, bn}` chunk objects, with
+   one-based inclusive word-position ranges.
+3. **Validate** — the pipeline verifies exact word coverage, order, non-empty translations,
+   and script constraints. Arabic is reconstructed from the source, not copied from the model.
+4. **Refine/escalate** — only phrase-chunk granularity and meaning-preservation checks are
+   used. No clause-size metric or clause boundary is optimized.
+5. **Merge** — `tools/collect.py` creates a flat English `chunks[]` file and a separate
+   Bangla overlay with identical chunk spans.
+6. **QA/review** — `qa.py` verifies tiling, source integrity, Bangla scripts, mandatory
+   terminology and overlay identity. `tools/review_flags.py` uses conservative syntactic
+   boundary hints; the former word-overlap heuristic is retired because it produced false
+   positives for context-dependent fragments. Chunker reports remain post-hoc diagnostics.
+7. **Build** — `build.py` joins Arabic text, word glosses, translations, and recitation
+   windows into reader JSON views.
+
+## 5. Useful commands
+
+```bash
+# Count ayahs by Arabic word length and chunker coverage
+python3 ayah_length_counter.py
+
+# Inspect a prompt
+python3 tools/run_llm.py --ayahs 2:282 --tag preview --dry-run
+
+# Sample by word-length band, retaining fixed test cases
+python3 tools/sample_ayahs.py --include '67,2:255,2:282,2:286,4:176,5:106-107' --out band_sample.txt
+
+# Inspect chunker overlap (diagnostic only)
+python3 tools/chunker_report.py --annotations-dir runs/pilot_chunks/annotations --out report.md
+
+# Build data views from the default annotations/ directory
+python3 build.py --surah 67
+```
+
+## 6. Chunk-size guidance
+
+The reviewed Al-Mulk prototype averages about 1.6 words per chunk. Treat that as a useful
+reference, not a quota. Many valid chunks are one word; two-word units are common; three-word
+units are acceptable where syntax requires them. Chunks longer than four words deserve review,
+but should not be split mechanically. Do not force one-word segmentation when it would break
+an Arabic dependency or create a meaningless fragment.
+
+## 7. Semantic / syntactic second-pass audit (optional paid calls)
+
+After a smoke run, you can request an independent review of the fixed chunk spans:
+
+```bash
+python3 tools/semantic_audit.py \
+  --annotations-dir runs/gpt6_luna_v6_smoke/annotations \
+  --out-dir runs/gpt6_luna_v6_smoke/semantic_audit \
+  --model openai/gpt-6-luna
+```
+
+To audit only known difficult ayahs:
+
+```bash
+python3 tools/semantic_audit.py \
+  --annotations-dir runs/gpt6_luna_v6_smoke/annotations \
+  --out-dir runs/gpt6_luna_v6_smoke/semantic_audit \
+  --ayahs '2:196,2:282,4:12,4:176,33:53,67:7-11,67:16,67:27-30'
+```
+
+This audit does not change annotations. It returns high/medium/low review candidates for
+meaning omission, meaning borrowing/duplication, syntactic dependency splits, translation
+errors, Bangla alignment and terminology. Full prompts and raw audit responses are archived.
+It is a second opinion, not an infallible gold-standard validator.
+
+## 8. Exporting exact Arabic source traces
+
+Every validated raw result embeds its source words. For merged annotations from any run, you
+can also create line-oriented source/chunk evidence:
+
+```bash
+python3 tools/export_evidence.py \
+  --annotations-dir runs/gpt6_luna_v6_smoke/annotations \
+  --out-dir runs/gpt6_luna_v6_smoke/evidence
+```
+
+It writes exact numbered Arabic source words, English/Bangla word glosses, reference translations,
+and final chunk-to-source alignments. A merged annotation is not the same thing as the raw
+model response; original model text can only be preserved at generation time in `attempts/`.
+
+## 9. Data and source integrity
+
+Files under `sources/` are read-only and pinned in `sources.lock.yaml`. `qa.py` checks their
+SHA-256 hashes. The keyed text includes an ayah-end marker as the final key; annotations and
+audio positions use only real words. The three known-missing word-by-word gloss keys remain
+handled by QA as before.
+
+## 10. Legacy compatibility
+
+Bundled legacy `clauses[].phrases[]` annotations can still be read by `qa.py`, `build.py`,
+`tools/review_flags.py`, and `tools/chunker_report.py`. New work should use `chunks[]` only.
+`tools/conform_chunker.py` is retired because treebank boundaries must not be used to force
+chunk boundaries.

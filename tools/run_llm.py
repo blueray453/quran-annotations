@@ -1,26 +1,40 @@
 #!/usr/bin/env python3
-"""tools/run_llm.py — combined (English + Bangla) annotation pass via OpenRouter.
+"""Run flat Arabic phrase-chunk annotation through OpenRouter.
 
+Offline smoke test:
+  python3 tools/run_llm.py --surah 67 --tag smoke_chunks --mock-replay
+
+Live run:
   export OPENROUTER_API_KEY=sk-or-...
-  python3 tools/run_llm.py --pilot pilot.txt --tag pilot1            # run + merge
-  python3 tools/run_llm.py --pilot pilot.txt --tag pilot1 --dry-run   # show prompt, no cost
-  python3 tools/run_llm.py --surah 67 --tag t --mock-replay           # offline self-test
+  python3 tools/run_llm.py --ayahs 67:1-3 --tag pilot_chunks
 
-Stdlib only. Resumable: every validated ayah is stored in runs/<tag>/raw/, so a re-run
-only pays for what is missing or failed. The prompt contains no chunker/treebank data.
-Output goes to runs/<tag>/annotations/ (never to annotations/) unless --out-dir says so.
+The model returns one flat list of {words,en,bn} chunks per ayah. Source word positions
+are validated directly; exact Arabic spelling is reconstructed from the source text.
+No clause segmentation or clause-size scoring is performed.
 """
-import argparse, concurrent.futures as cf, json, os, re, subprocess, sys, time, urllib.error, urllib.request
+import argparse
+import concurrent.futures as cf
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import uuid
+import threading
+import urllib.error
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ayahlib import ROOT, Src, ayah_block, load_json, meaning_flags, normalise, parse_json_object  # noqa: E402
 
 API = 'https://openrouter.ai/api/v1/chat/completions'
 FULL_QURAN_WORDS = 77432
+_warned = set()
 
 
 def parse_spec(lines, src):
-    """'67' | '2:255' | '2:255-260' | comments (#) -> ordered list of (surah, ayah)."""
+    """Parse '67', '2:255', '2:255-260', and # comments into ordered ayahs."""
     out, seen = [], set()
     for ln in lines:
         ln = ln.split('#')[0].strip()
@@ -29,7 +43,7 @@ def parse_spec(lines, src):
         if ':' not in ln:
             items = [(int(ln), a) for a in src.ayahs(int(ln))]
         else:
-            s, rest = ln.split(':')
+            s, rest = ln.split(':', 1)
             lo, _, hi = rest.partition('-')
             items = [(int(s), a) for a in range(int(lo), int(hi or lo) + 1)]
         for it in items:
@@ -40,85 +54,94 @@ def parse_spec(lines, src):
 
 
 def make_batches(items, src, max_words, max_ayahs):
-    batches, cur, w = [], [], 0
+    batches, cur, words = [], [], 0
     for s, a in items:
         n = src.n_words(s, a)
         consecutive = cur and cur[-1][0] == s and cur[-1][1] == a - 1
-        if cur and (not consecutive or w + n > max_words or len(cur) >= max_ayahs):
+        if cur and (not consecutive or words + n > max_words or len(cur) >= max_ayahs):
             batches.append(cur)
-            cur, w = [], 0
+            cur, words = [], 0
         cur.append((s, a))
-        w += n
+        words += n
     if cur:
         batches.append(cur)
     return batches
 
 
 def load_template():
-    txt = open(os.path.join(ROOT, 'prompts/annotate_ayah_combined.md'), encoding='utf-8').read()
-    return re.search(r'## Prompt template\s+```\n(.*?)\n```', txt, re.S).group(1)
+    path = os.path.join(ROOT, 'prompts/annotate_ayah_combined.md')
+    txt = open(path, encoding='utf-8').read()
+    match = re.search(r'## Prompt template\s+```\n(.*?)\n```', txt, re.S)
+    if not match:
+        raise RuntimeError(f'prompt template not found in {path}')
+    return match.group(1)
 
 
-def build_user_prompt(template, src, batch, bn_wbw, hint=None):
-    blocks = [ayah_block(src, s, a, bn_wbw, prev_context=(i == 0)) for i, (s, a) in enumerate(batch)]
+def build_user_prompt(template, src, batch, bn_wbw=True, hint=None):
+    blocks = [ayah_block(src, s, a, bn_wbw, prev_context=(i == 0))
+              for i, (s, a) in enumerate(batch)]
     keys = ', '.join(f'{s}:{a}' for s, a in batch)
     prompt = template.replace('{AYAH_BLOCKS}', '\n\n'.join(blocks)).replace('{KEYS}', keys)
-    if hint:   # structural problems only (tiling / size / script) - never linguistic or chunker feedback
-        prompt += ('\n\nNote: an earlier attempt at this ayah was not accepted: '
-                   + '; '.join(hint[:4]) + '. Fix these.')
+    if hint:
+        prompt += ('\n\nReview note from the validator: ' + '; '.join(hint[:5]) +
+                   '. Reconsider only the affected chunk boundaries and preserve all Arabic words exactly once.')
     return prompt
 
 
-# ------------------------------------------------------------------ granularity
-def granularity(norm):
-    n_w = sum(len(p['words']) for cl in norm for p in cl)
-    n_p = sum(len(cl) for cl in norm)
-    return n_w, n_p, len(norm), n_w / n_p
+# --------------------------------------------------------------- chunk granularity
+
+def granularity(chunks):
+    n_words = sum(len(c['words']) for c in chunks)
+    n_chunks = len(chunks)
+    mean = n_words / n_chunks if n_chunks else 0.0
+    sizes = [len(c['words']) for c in chunks]
+    return n_words, n_chunks, mean, sizes
 
 
-def assess(norm, mean_limit, clause_limit):
-    """Why an ayah looks too coarse: 'phrases' (long phrases / one phrase per clause) and/or
-    'clauses' (a clause longer than clause_limit words). Returns (reasons, long_clauses, mean)."""
-    n_w, n_p, n_c, mean = granularity(norm)
+def granularity_score(chunks, review_chunk_words):
+    """Lower is finer without rewarding arbitrary clause splitting (there are no clauses)."""
+    _, _, mean, sizes = granularity(chunks)
+    over = [n for n in sizes if n > review_chunk_words]
+    excess = sum(n - review_chunk_words for n in over)
+    return (len(over), excess, round(mean, 5))
+
+
+def assess(chunks, mean_limit, review_chunk_words):
+    n_words, n_chunks, mean, sizes = granularity(chunks)
     reasons = []
-    if mean > mean_limit or (n_p == n_c and n_w >= 6):
-        reasons.append('phrases')
-    long_cl = [cl for cl in norm if sum(len(p['words']) for p in cl) > clause_limit]
-    if long_cl:
-        reasons.append('clauses')
-    return reasons, len(long_cl), mean
+    if mean > mean_limit:
+        reasons.append('mean_chunk_size')
+    if any(n > review_chunk_words for n in sizes):
+        reasons.append('large_chunk')
+    return reasons, mean
 
 
-def coarse_hint(norm, reasons, clause_limit):
-    n_w, n_p, n_c, mean = granularity(norm)
-    msgs = []
-    if 'phrases' in reasons:
-        big = sorted((p for cl in norm for p in cl), key=lambda p: -len(p['words']))[:3]
-        ex = '; '.join(f'"{p["en"]}" is one phrase of {len(p["words"])} Arabic words' for p in big)
-        msgs.append(f'your earlier segmentation was too coarse ({n_p} phrases for {n_w} words in {n_c} clauses; the '
-                    f'reviewed standard is about 1.6 Arabic words per phrase and 2-3 phrases per clause). '
-                    f'Split further INSIDE the existing clauses by adding phrases (keep the clause boundaries as they are; '
-                    f'do not create new clauses), e.g. {ex}')
-    if 'clauses' in reasons:
-        longest = sorted(norm, key=lambda cl: -sum(len(p['words']) for p in cl))[:3]
-        ex = '; '.join('"' + ' '.join(p['en'] for p in cl) + f'" is one clause of {sum(len(p["words"]) for p in cl)} words'
-                       for cl in longest if sum(len(p['words']) for p in cl) > clause_limit)
-        msgs.append(f'some clauses are too long (the reviewed standard is about 4 Arabic words per clause, rarely more than '
-                    f'{clause_limit}). Split them at natural boundaries (an exception, alternative, comparison, purpose, '
-                    f'condition, relative clause or new verb), e.g. {ex}')
-    return msgs
+def coarse_hint(chunks, reasons, review_chunk_words):
+    if not reasons:
+        return []
+    n_words, n_chunks, mean, sizes = granularity(chunks)
+    big = sorted(chunks, key=lambda c: -len(c['words']))[:4]
+    examples = '; '.join(
+        f'"{c["en"]}" spans {len(c["words"])} Arabic words ({c["words"][0]}-{c["words"][-1]})'
+        for c in big if len(c['words']) > 2
+    )
+    return [
+        f'the earlier output averaged {mean:.2f} Arabic words across {n_chunks} chunks for {n_words} words',
+        f'review larger spans (especially those above {review_chunk_words} words) and split only where Arabic syntax '
+        f'or local meaning allows; keep required grammatical dependencies intact',
+        f'current larger chunks: {examples}' if examples else 'inspect the whole segmentation for unnecessarily merged spans',
+        'do not create clause groups and do not split a word internally; exact coverage and Arabic order are mandatory',
+    ]
 
 
 # ------------------------------------------------------------------ model call
+
 def auto_budget(words):
-    """Output-token cap for a request of `words` Arabic words (measured: ~33 tokens/word incl. English, Bangla and
-    the Arabic copy; the cap is ~2x that and costs nothing unless used)."""
+    """Output-token cap (~60 tokens per source word plus headroom)."""
     return max(4000, min(32000, 60 * words + 2000))
 
 
 def reasoning_param(mode):
-    """--reasoning / --long-reasoning / --escalate-reasoning value -> OpenRouter `reasoning` object (or None).
-    off | none | minimal | low | medium | high | default | max:N (thinking-token budget)"""
     mode = (mode or 'default').strip().lower()
     if mode == 'default':
         return None
@@ -131,114 +154,140 @@ def reasoning_param(mode):
     raise SystemExit(f'unknown reasoning mode {mode!r} (off|none|minimal|low|medium|high|default|max:N)')
 
 
-_warned = set()
-
-
 def call_openrouter(args, system, user, temperature, model=None, max_tokens=None, reasoning='off'):
+    model = model or args.model
+    system_block = {'type': 'text', 'text': system}
+    # OpenRouter's explicit cache_control marker is documented for Anthropic;
+    # OpenAI models such as GPT-6 Luna use provider-managed automatic caching.
+    if not args.no_cache and model.startswith('anthropic/'):
+        system_block['cache_control'] = {'type': 'ephemeral'}
     body = {
-        'model': model or args.model,
+        'model': model,
         'temperature': temperature,
         'max_tokens': max_tokens or args.max_tokens,
         'usage': {'include': True},
         'messages': [
-            {'role': 'system', 'content': [dict({'type': 'text', 'text': system},
-                                                **({} if args.no_cache else {'cache_control': {'type': 'ephemeral'}}))]},
+            {'role': 'system', 'content': [system_block]},
             {'role': 'user', 'content': user},
         ],
     }
     rp = reasoning_param(reasoning)
     if rp:
         body['reasoning'] = rp
-    data = json.dumps(body).encode('utf-8')
-    hdr = {'Authorization': f'Bearer {os.environ["OPENROUTER_API_KEY"]}', 'Content-Type': 'application/json',
-           'X-Title': 'quran-annotations'}
     last = None
     for attempt in range(6):
         try:
-            req = urllib.request.Request(API, data=data, headers=hdr)
-            with urllib.request.urlopen(req, timeout=300) as r:
-                resp = json.loads(r.read().decode('utf-8'))
+            req = urllib.request.Request(
+                API, data=json.dumps(body).encode('utf-8'),
+                headers={'Authorization': f'Bearer {os.environ["OPENROUTER_API_KEY"]}',
+                         'Content-Type': 'application/json', 'X-Title': 'quran-phrase-chunks'},
+            )
+            with urllib.request.urlopen(req, timeout=300) as response:
+                resp = json.loads(response.read().decode('utf-8'))
             if 'error' in resp:
-                raise RuntimeError(json.dumps(resp['error'])[:300])
+                raise RuntimeError(json.dumps(resp['error'])[:400])
             choice = resp['choices'][0]
-            text, fr = choice['message'].get('content'), choice.get('finish_reason')
-            if not text or not str(text).strip():
-                raise RuntimeError(f'empty reply (finish_reason={fr})')
-            if fr == 'length':
+            message = choice.get('message') or {}
+            content = message.get('content')
+            finish = choice.get('finish_reason')
+            if not content or not str(content).strip():
+                raise RuntimeError(f'empty reply (finish_reason={finish})')
+            if finish == 'length':
                 raise RuntimeError('reply cut off (finish_reason=length); raise --max-tokens / --long-max-tokens')
-            return text, dict(resp.get('usage', {}), finish_reason=fr)
-        except urllib.error.HTTPError as e:
-            last = f'HTTP {e.code}: {e.read().decode("utf-8", "replace")[:300]}'
-            if e.code == 400 and 'reasoning' in body:      # model rejects the reasoning setting
+            usage = dict(resp.get('usage', {}), finish_reason=finish)
+            return content, usage, resp
+        except urllib.error.HTTPError as exc:
+            last = f'HTTP {exc.code}: {exc.read().decode("utf-8", "replace")[:400]}'
+            if exc.code == 400 and 'reasoning' in body:
                 body.pop('reasoning')
                 if model not in _warned:
                     _warned.add(model)
-                    print(f'  warning: {model or args.model} rejected the reasoning setting; it may reason by default '
-                          f'(watch the "reasoning" column in the summary)')
-                data = json.dumps(body).encode('utf-8')
+                    print(f'  warning: {model} rejected the reasoning setting; retrying without it')
                 continue
-            if e.code not in (408, 429, 500, 502, 503, 504):
+            if exc.code not in (408, 429, 500, 502, 503, 504):
                 break
-        except Exception as e:                              # network / JSON hiccup
-            last = repr(e)
+        except Exception as exc:
+            last = repr(exc)
         time.sleep(2 ** attempt)
     raise RuntimeError(f'OpenRouter call failed: {last}')
 
 
-def mock_call(batch, src, temperature=0.0, coarse=False):
-    """Offline test double: replay the bundled Surah 67 hand-edited prototype."""
-    a_doc = load_json(os.path.join(ROOT, 'annotations/surah-067.json'))
-    b_doc = load_json(os.path.join(ROOT, 'annotations/bn/surah-067.json'))
+def _prototype_chunks(s, a, src):
+    """Flatten the bundled old prototype for the offline smoke test."""
+    en_doc = load_json(os.path.join(ROOT, 'annotations/surah-067.json'))
+    bn_doc = load_json(os.path.join(ROOT, 'annotations/bn/surah-067.json'))
+    entry = en_doc['ayahs'][str(a)]
+    bn_entry = bn_doc['ayahs'][str(a)]
+    if 'chunks' in entry:
+        en_chunks = entry['chunks']
+    else:
+        en_chunks = [p for cl in entry['clauses'] for p in cl['phrases']]
+    if 'chunks' in bn_entry:
+        bn_chunks = bn_entry['chunks']
+    else:
+        bn_chunks = [p for cl in bn_entry['clauses'] for p in cl['phrases']]
+    if len(en_chunks) != len(bn_chunks):
+        raise RuntimeError(f'prototype English/Bangla chunk count differs for {s}:{a}')
+    source = src.words(s, a)
+    out = []
+    for en, bn in zip(en_chunks, bn_chunks):
+        positions = en['words']
+        out.append({'words': positions, 'en': en['en'], 'bn': bn['bn']})
+    return out
+
+
+def mock_call(batch, src, coarse=False):
     out = {}
     for s, a in batch:
-        assert s == 67, 'mock replay only knows surah 67'
-        sw = src.align_words(s, a)
-        out[f'{s}:{a}'] = [[{'ar': ' '.join(sw[w - 1][2] for w in p['words']),
-                             'en': p['en'], 'bn': b_doc['ayahs'][str(a)]['clauses'][ci]['phrases'][pi]['bn']}
-                            for pi, p in enumerate(c['phrases'])]
-                           for ci, c in enumerate(a_doc['ayahs'][str(a)]['clauses'])]
-    if coarse and temperature == 0.0:       # test double for a model that writes one phrase per clause
-        out = {k: [[{'ar': ' '.join(p['ar'] for p in cl), 'en': ' '.join(p['en'] for p in cl),
-                     'bn': ' '.join(p['bn'] for p in cl)}] for cl in v] for k, v in out.items()}
+        assert s == 67, 'mock replay only contains the bundled Surah 67 sample'
+        chunks = _prototype_chunks(s, a, src)
+        if coarse:
+            chunks = [{'words': [1, src.n_words(s, a)],
+                       'en': ' '.join(c['en'] for c in chunks),
+                       'bn': ' '.join(c['bn'] for c in chunks)}]
+        out[f'{s}:{a}'] = chunks
     return json.dumps(out, ensure_ascii=False), {'prompt_tokens': 0, 'completion_tokens': 0, 'cost': 0}
 
 
-# ------------------------------------------------------------------ main
+# -------------------------------------------------------------------------- main
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--tag', required=True, help='run name -> runs/<tag>/')
     ap.add_argument('--pilot', help='spec file: lines like "67", "2:255", "2:282-286", # comments')
     ap.add_argument('--surah', type=int, action='append')
     ap.add_argument('--ayahs', help='comma list, e.g. "2:255,2:282-284"')
-    ap.add_argument('--model', default='anthropic/claude-haiku-5.5')
-    ap.add_argument('--long-model', default='anthropic/claude-sonnet-5.5',
-                    help='ayahs longer than --long-words go one by one to this model (empty = disable)')
+    ap.add_argument('--model', default='openai/gpt-6-luna', help='OpenRouter model for all ayahs (default: openai/gpt-6-luna)')
+    ap.add_argument('--long-model', default='',
+                    help='optional separate model for ayahs longer than --long-words (empty = use --model for every length)')
     ap.add_argument('--long-words', type=int, default=40)
-    ap.add_argument('--escalate-model', default='anthropic/claude-sonnet-5.5',
-                    help='ayahs still flagged after the Haiku passes get one run here (empty = disable)')
-    ap.add_argument('--max-words', type=int, default=220, help='word cap per request')
+    ap.add_argument('--escalate-model', default='',
+                    help='optional model for flagged ayahs (empty = disable additional model calls)')
+    ap.add_argument('--max-words', type=int, default=220, help='source-word cap per batched request')
     ap.add_argument('--max-ayahs', type=int, default=8)
     ap.add_argument('--workers', type=int, default=4)
-    ap.add_argument('--max-phrase-words', type=int, default=0, help='optional: reject phrases longer than this (0 = no limit, default)')
+    ap.add_argument('--max-phrase-words', type=int, default=0,
+                    help='strictly reject chunks above this word count (0 = no hard limit; recommended)')
+    ap.add_argument('--review-chunk-words', type=int, default=4,
+                    help='soft review threshold for unusually large chunks (not a hard split rule)')
     ap.add_argument('--retries', type=int, default=2, help='single-ayah retries for failed validation')
-    ap.add_argument('--max-tokens', type=int, default=0, help='output cap per request (0 = automatic from word count)')
-    ap.add_argument('--long-max-tokens', type=int, default=0, help='same for long ayahs (0 = automatic)')
-    ap.add_argument('--mock-flaky', action='store_true', help='self-test: model fails at temperature 0 on some batches')
-    ap.add_argument('--no-bn-wbw', action='store_true', help='omit Bangla word glosses (saves input tokens)')
-    ap.add_argument('--no-cache', action='store_true', help='do not mark CONVENTIONS as cacheable')
-    ap.add_argument('--reasoning', default='off', help='thinking for the Haiku passes: off|none|minimal|low|medium|high|default|max:N')
-    ap.add_argument('--long-reasoning', default='low', help='thinking for long ayahs (same values)')
-    ap.add_argument('--escalate-reasoning', default='low', help='thinking for escalated ayahs (same values)')
-    ap.add_argument('--out-dir', help='annotation dir (default runs/<tag>/annotations)')
+    ap.add_argument('--max-tokens', type=int, default=0, help='output cap per request (0 = automatic)')
+    ap.add_argument('--long-max-tokens', type=int, default=0, help='output cap for long ayahs (0 = automatic)')
+    ap.add_argument('--mock-flaky', action='store_true', help='self-test: make some mock requests fail once')
+    ap.add_argument('--mock-invalid-once', action='store_true', help='self-test: return one structurally invalid mock reply, then a valid retry')
+    ap.add_argument('--no-bn-wbw', action='store_true', help='omit Bangla word glosses from the prompt')
+    ap.add_argument('--no-cache', action='store_true', help='do not mark conventions as cacheable')
+    ap.add_argument('--reasoning', default='off', help='normal pass: off|none|minimal|low|medium|high|default|max:N')
+    ap.add_argument('--long-reasoning', default='low', help='long ayahs (same values)')
+    ap.add_argument('--escalate-reasoning', default='low', help='escalation (same values)')
+    ap.add_argument('--out-dir', help='annotation directory (default runs/<tag>/annotations)')
     ap.add_argument('--no-merge', action='store_true')
     ap.add_argument('--dry-run', action='store_true')
-    ap.add_argument('--coarse-mean', type=float, default=2.4,
-                    help='ayahs above this mean Arabic words/phrase (or one phrase per clause) get one finer re-run')
-    ap.add_argument('--max-clause-words', type=int, default=6,
-                    help='clauses longer than this also trigger the finer re-run (prototype: max 7, 97%% <= 6)')
-    ap.add_argument('--coarse-retries', type=int, default=1, help='0 disables the granularity re-run')
-    ap.add_argument('--mock-coarse', action='store_true', help='self-test: mock model answers coarsely first')
-    ap.add_argument('--mock-replay', action='store_true', help='offline self-test (surah 67 only)')
+    ap.add_argument('--coarse-mean', type=float, default=2.0,
+                    help='soft mean words/chunk threshold that triggers a finer review pass')
+    ap.add_argument('--coarse-retries', type=int, default=1, help='one chunk-granularity refinement pass; 0 disables')
+    ap.add_argument('--mock-coarse', action='store_true', help='self-test: make mock answer one coarse chunk per ayah')
+    ap.add_argument('--mock-replay', action='store_true', help='offline test using the bundled Surah 67 prototype')
     args = ap.parse_args()
 
     src = Src()
@@ -251,6 +300,8 @@ def main():
     items = parse_spec(spec, src)
     if not items:
         sys.exit('nothing to do: give --pilot / --surah / --ayahs')
+    if args.review_chunk_words < 2 or args.coarse_mean <= 0:
+        sys.exit('--review-chunk-words must be >=2 and --coarse-mean must be positive')
 
     run = os.path.join(ROOT, 'runs', args.tag)
     raw_dir = os.path.join(run, 'raw')
@@ -260,6 +311,78 @@ def main():
     def raw_path(s, a):
         return os.path.join(raw_dir, f'{s:03d}-{a:03d}.json')
 
+    attempts_dir = os.path.join(run, 'attempts')
+    os.makedirs(attempts_dir, exist_ok=True)
+    retry_events_path = os.path.join(run, 'retry_events.jsonl')
+    log_lock = threading.Lock()
+    retry_lock = threading.Lock()
+    pending_retry_events = {}
+    retry_attempt_counts = {}
+
+    def persist_attempt(record):
+        attempt_id = record.setdefault('attempt_id', uuid.uuid4().hex)
+        record.setdefault('recorded_at_unix', time.time())
+        path = os.path.join(attempts_dir, f'{attempt_id}.json')
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            json.dump(record, fh, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
+        return attempt_id, os.path.relpath(path, run)
+
+    def append_call_log(record):
+        with log_lock:
+            log.write(json.dumps(record, ensure_ascii=False) + '\n')
+            log.flush()
+
+    def append_retry_event(record):
+        with retry_lock:
+            with open(retry_events_path, 'a', encoding='utf-8') as fh:
+                fh.write(json.dumps(record, ensure_ascii=False) + '\n')
+                fh.flush()
+
+    def mark_invalid(key, attempt_id, attempt_path, errors, attempt_number, category):
+        event_id = uuid.uuid4().hex
+        raw_available = False
+        if attempt_path:
+            try:
+                saved = load_json(os.path.join(run, attempt_path))
+                raw_available = bool(saved.get('response_captured') and saved.get('raw_model_text'))
+            except Exception:
+                raw_available = False
+        event = {
+            'event_id': event_id,
+            'event': 'invalid_model_response',
+            'ayah': key,
+            'attempt_id': attempt_id,
+            'attempt_file': attempt_path,
+            'attempt_number': attempt_number,
+            'category': category,
+            'validation_errors': errors,
+            'resolved': False,
+            'raw_model_response_available': raw_available,
+            'note': 'The complete request and any returned raw model response are stored in the referenced attempts file.'
+        }
+        append_retry_event(event)
+        pending_retry_events.setdefault(key, []).append(event)
+
+    def resolve_invalid(key, resolving_attempt_id, resolving_attempt_file, attempt_number):
+        events = pending_retry_events.pop(key, [])
+        for original in events:
+            append_retry_event({
+                'event_id': uuid.uuid4().hex,
+                'event': 'invalid_response_resolved_by_retry',
+                'ayah': key,
+                'original_event_id': original['event_id'],
+                'original_attempt_id': original['attempt_id'],
+                'resolving_attempt_id': resolving_attempt_id,
+                'resolving_attempt_file': resolving_attempt_file,
+                'resolved_on_retry_number': attempt_number,
+                'status': 'resolved',
+                'validation_errors': original['validation_errors'],
+                'raw_original_response_available': original.get('raw_model_response_available', False),
+                'raw_resolution_response_available': True,
+            })
+
     todo = [(s, a) for s, a in items if not os.path.exists(raw_path(s, a))]
     words_total = sum(src.n_words(s, a) for s, a in items)
     print(f'{len(items)} ayahs / {words_total} words selected; {len(items) - len(todo)} already done, {len(todo)} to run')
@@ -268,253 +391,456 @@ def main():
     template = load_template()
     long_set = {ay for ay in todo if args.long_model and src.n_words(*ay) > args.long_words}
     long_items = sorted(long_set)
-    batches = make_batches([ay for ay in todo if ay not in long_set], src, args.max_words, args.max_ayahs)
-
-    def model_for(ay):
-        return args.long_model if ay in long_set else args.model
-
+    regular_items = [ay for ay in todo if ay not in long_set]
+    batches = make_batches(regular_items, src, args.max_words, args.max_ayahs)
     if long_items:
-        print(f'{len(long_items)} long ayah(s) (> {args.long_words} words) go one by one to {args.long_model}')
-
+        print(f'{len(long_items)} long ayah(s) (> {args.long_words} words) will run individually via {args.long_model}')
     if args.dry_run:
         if batches:
-            u = build_user_prompt(template, src, batches[0], not args.no_bn_wbw)
-            print(f'--- {len(batches)} batched request(s) + {len(long_items)} long ayah(s) for {args.long_model}; first request user prompt '
-                  f'({len(u)} chars, ~{len(u) // 2} tokens; system {len(system)} chars) ---\n{u}')
+            user_prompt = build_user_prompt(template, src, batches[0], not args.no_bn_wbw)
+            print(f'--- {len(batches)} batched request(s) + {len(long_items)} individual long ayah(s); '
+                  f'first user prompt ({len(user_prompt)} chars; system {len(system)} chars) ---\n{user_prompt}')
+        elif long_items:
+            user_prompt = build_user_prompt(template, src, [long_items[0]], not args.no_bn_wbw)
+            print(f'--- first long-ayah prompt ({len(user_prompt)} chars; system {len(system)} chars) ---\n{user_prompt}')
         return
     if not args.mock_replay and not os.environ.get('OPENROUTER_API_KEY'):
         sys.exit('set OPENROUTER_API_KEY first (export OPENROUTER_API_KEY=...)')
 
     log = open(os.path.join(run, 'calls.jsonl'), 'a', encoding='utf-8')
     usage = {'prompt_tokens': 0, 'completion_tokens': 0, 'cost': 0.0, 'calls': 0, 'words': 0}
-
     by_cat = {}
+    mock_invalid_seen = set()
 
     def run_request(batch, temperature, hint=None, model=None, cat='main'):
         model = model or args.model
         user = build_user_prompt(template, src, batch, not args.no_bn_wbw, hint)
-        t0 = time.time()
-        rec = {'keys': [f'{s}:{a}' for s, a in batch], 'model': model, 'temperature': temperature, 'cat': cat,
-               'hint': hint}
+        attempt_id = uuid.uuid4().hex
+        started = time.time()
+        words = sum(src.n_words(*ay) for ay in batch)
+        reasoning = {'long': args.long_reasoning, 'escalate': args.escalate_reasoning}.get(cat, args.reasoning)
+        budget = (args.long_max_tokens if cat == 'long' else args.max_tokens) or auto_budget(words)
+        attempt = {
+            'attempt_id': attempt_id,
+            'kind': 'annotation',
+            'keys': [f'{s}:{a}' for s, a in batch],
+            'model': model,
+            'category': cat,
+            'temperature': temperature,
+            'reasoning': reasoning,
+            'started_at_unix': started,
+            'request': {
+                'endpoint': API,
+                'max_tokens': budget,
+                'system_prompt': system,
+                'user_prompt': user,
+                'messages': [
+                    {'role': 'system', 'content': system},
+                    {'role': 'user', 'content': user},
+                ],
+            },
+        }
         try:
             if args.mock_replay:
                 if args.mock_flaky and temperature == 0.0 and any(a % 5 == 0 for s, a in batch):
-                    raise RuntimeError('empty reply (finish_reason=length)')
-                text, u = mock_call(batch, src, temperature, args.mock_coarse)
+                    raise RuntimeError('mock transient failure')
+                text, u = mock_call(batch, src, args.mock_coarse)
+                provider_response = {'mock': True}
+                if args.mock_invalid_once and temperature == 0.0:
+                    mock_key = f'{batch[0][0]}:{batch[0][1]}'
+                    if mock_key not in mock_invalid_seen:
+                        mock_invalid_seen.add(mock_key)
+                        malformed = parse_json_object(text)
+                        first = malformed[mock_key][0]
+                        first['words'] = [2]
+                        text = json.dumps(malformed, ensure_ascii=False)
             else:
-                mode = {'long': args.long_reasoning, 'escalate': args.escalate_reasoning}.get(cat, args.reasoning)
-                words = sum(src.n_words(*ay) for ay in batch)
-                budget = (args.long_max_tokens if cat == 'long' else args.max_tokens) or auto_budget(words)
-                text, u = call_openrouter(args, system, user, temperature, model, budget, mode)
-        except Exception as e:
-            rec.update(seconds=round(time.time() - t0, 1), error=str(e))
-            log.write(json.dumps(rec, ensure_ascii=False) + '\n')
-            log.flush()
+                text, u, provider_response = call_openrouter(
+                    args, system, user, temperature, model, budget, reasoning
+                )
+            attempt.update({
+                'duration_seconds': round(time.time() - started, 2),
+                'usage': u,
+                'raw_model_text': text,
+                'provider_response': provider_response,
+                'response_captured': True,
+            })
+            try:
+                parsed = parse_json_object(text, [f'{s}:{a}' for s, a in batch])
+                attempt['parse_status'] = 'valid_json_object'
+            except Exception as parse_exc:
+                attempt['parse_status'] = 'invalid'
+                attempt['parse_error'] = repr(parse_exc)
+                raise
+            attempt_id_saved, attempt_file = persist_attempt(attempt)
+            rec = {
+                'attempt_id': attempt_id_saved, 'attempt_file': attempt_file,
+                'keys': attempt['keys'], 'model': model, 'temperature': temperature,
+                'category': cat, 'hint': hint, 'seconds': attempt['duration_seconds'],
+                'usage': u, 'reply_available_in_attempt_file': True,
+            }
+            append_call_log(rec)
+        except Exception as exc:
+            attempt.setdefault('duration_seconds', round(time.time() - started, 2))
+            attempt['error'] = str(exc)
+            attempt.setdefault('response_captured', False)
+            attempt_id_saved, attempt_file = persist_attempt(attempt)
+            append_call_log({
+                'attempt_id': attempt_id_saved, 'attempt_file': attempt_file,
+                'keys': attempt['keys'], 'model': model, 'temperature': temperature,
+                'category': cat, 'seconds': attempt['duration_seconds'], 'error': str(exc),
+            })
+            setattr(exc, 'attempt_id', attempt_id_saved)
+            setattr(exc, 'attempt_file', attempt_file)
             raise
-        rec.update(seconds=round(time.time() - t0, 1), usage=u, reply=text)
-        log.write(json.dumps(rec, ensure_ascii=False) + '\n')
-        log.flush()
-        c = by_cat.setdefault(cat, {'calls': 0, 'cost': 0.0, 'in': 0, 'out': 0, 'reason': 0})
-        c['reason'] += (u.get('completion_tokens_details') or {}).get('reasoning_tokens', 0) or 0
-        c['calls'] += 1
-        c['cost'] += u.get('cost') or 0
-        c['in'] += u.get('prompt_tokens', 0)
-        c['out'] += u.get('completion_tokens', 0)
+
+        cat_stats = by_cat.setdefault(cat, {'calls': 0, 'cost': 0.0, 'in': 0, 'out': 0, 'reason': 0})
+        cat_stats['calls'] += 1
+        cat_stats['cost'] += u.get('cost') or 0
+        cat_stats['in'] += u.get('prompt_tokens', 0)
+        cat_stats['out'] += u.get('completion_tokens', 0)
+        cat_stats['reason'] += (u.get('completion_tokens_details') or {}).get('reasoning_tokens', 0) or 0
         usage['prompt_tokens'] += u.get('prompt_tokens', 0)
         usage['completion_tokens'] += u.get('completion_tokens', 0)
         usage['cost'] += u.get('cost') or 0
         usage['calls'] += 1
-        return parse_json_object(text, [f'{s}:{a}' for s, a in batch])
+        return parsed, attempt_id_saved, attempt_file
 
-    def settle(batch, temperature, hint=None, model=None, cat='main'):
-        """Run one request; store validated ayahs; return [(ayah, errors)] that failed."""
+    def repair_missing_bn(s, a, chunks, model, cat):
+        """Fill only blank Bangla fragments; the model is forbidden to alter chunk spans."""
+        from ayahlib import expand_words, register_line
+        key = f'{s}:{a}'
+        missing = []
+        src_words = src.words(s, a)
+        def valid_bn(value):
+            if not isinstance(value, str) or not value.strip():
+                return False
+            has_bn = any('\u0980' <= ch <= '\u09FF' for ch in value)
+            has_ar = any(('\u0600' <= ch <= '\u06FF' or '\u0750' <= ch <= '\u077F'
+                          or '\u08A0' <= ch <= '\u08FF' or '\uFB50' <= ch <= '\uFDFF'
+                          or '\uFE70' <= ch <= '\uFEFF') for ch in value)
+            return has_bn and not has_ar
+
+        for idx, chunk in enumerate(chunks, 1):
+            if not isinstance(chunk, dict) or valid_bn(chunk.get('bn')):
+                continue
+            try:
+                positions = expand_words(chunk.get('words'))
+            except Exception:
+                # Legacy `ar`-based replies are handled by normal validation/retry.
+                continue
+            span_lines = [f'{w}. {ar} — Bangla gloss: {gb}' for w, ar, ge, gb in src_words
+                          if w in positions]
+            missing.append((idx, positions, chunk.get('en', ''), span_lines))
+        if not missing or args.mock_replay:
+            return
+
+        ayah_text = '\n'.join(f'{w}. {ar} — {ge} — {gb}' for w, ar, ge, gb in src_words)
+        register = register_line(src.tr_bn[f'{s}:{a}']) or 'Follow the natural register of the supplied Bangla reference.'
+        requested = []
+        for idx, positions, en, span_lines in missing:
+            requested.append(
+                f'chunk {idx}, source positions {positions[0]}-{positions[-1]} (inclusive)\n'
+                f'English fragment: {en}\n' + '\n'.join(span_lines)
+            )
+        user = (
+            f'Fill ONLY the missing Bangla translation fragments for Quran ayah {key}.\n'
+            'Chunk boundaries and English fragments are already fixed. Do not segment, merge, '
+            'split, or reorder anything. Return a JSON object with this exact shape: '
+            f'{{"{key}": {{"<chunk-index>": "Bangla fragment"}}}}. Include every requested '
+            'chunk index exactly once. Use Bangla script only, no Arabic script or romanisation. '
+            'Each fragment must translate only its own numbered Arabic source span.\n\n'
+            f'Complete numbered ayah words:\n{ayah_text}\n\n{register}\n\n'
+            'Missing fragments to fill:\n' + '\n\n'.join(requested)
+        )
+        started = time.time()
+        repair_id = uuid.uuid4().hex
+        repair_system = ('You are a precise Quranic Bangla translation assistant. Translate only the given '
+                         'source spans. Use আল্লাহ / রব / ইলাহ according to the Arabic; never use ঈশ্বর, '
+                         'প্রভু, or খোদা. Return valid JSON only.')
+        rec = {'attempt_id': repair_id, 'kind': 'bangla_translation_repair', 'keys': [key],
+               'model': model or args.model, 'category': 'bn_repair',
+               'missing_chunks': [x[0] for x in missing],
+               'request': {'system_prompt': repair_system, 'user_prompt': user}}
+        try:
+            text, u, provider_response = call_openrouter(
+                args, repair_system, user, 0.0, model or args.model,
+                max(1200, min(6000, 500 * len(missing))), 'off'
+            )
+            parsed = parse_json_object(text)
+            translations = parsed.get(key, {}) if isinstance(parsed, dict) else {}
+            if not isinstance(translations, dict):
+                raise ValueError('Bangla repair response must map chunk indices to strings')
+            for idx, _, _, _ in missing:
+                value = translations.get(str(idx), translations.get(idx))
+                if isinstance(value, str) and value.strip():
+                    chunks[idx - 1]['bn'] = value.strip()
+            rec.update(duration_seconds=round(time.time() - started, 2), usage=u,
+                       raw_model_text=text, provider_response=provider_response,
+                       response_captured=True, parse_status='valid_json_object')
+            attempt_id_saved, attempt_file = persist_attempt(rec)
+            cat_stats = by_cat.setdefault('bn_repair', {'calls': 0, 'cost': 0.0, 'in': 0, 'out': 0, 'reason': 0})
+            cat_stats['calls'] += 1
+            cat_stats['cost'] += u.get('cost') or 0
+            cat_stats['in'] += u.get('prompt_tokens', 0)
+            cat_stats['out'] += u.get('completion_tokens', 0)
+            cat_stats['reason'] += (u.get('completion_tokens_details') or {}).get('reasoning_tokens', 0) or 0
+            usage['prompt_tokens'] += u.get('prompt_tokens', 0)
+            usage['completion_tokens'] += u.get('completion_tokens', 0)
+            usage['cost'] += u.get('cost') or 0
+            usage['calls'] += 1
+            append_call_log({'attempt_id': attempt_id_saved, 'attempt_file': attempt_file,
+                             'keys': [key], 'model': model or args.model, 'category': 'bn_repair',
+                             'missing_chunks': [x[0] for x in missing], 'usage': u})
+        except Exception as exc:
+            rec.update(duration_seconds=round(time.time() - started, 2), error=str(exc),
+                       response_captured=bool('text' in locals()))
+            if 'text' in locals():
+                rec['raw_model_text'] = text
+            attempt_id_saved, attempt_file = persist_attempt(rec)
+            append_call_log({'attempt_id': attempt_id_saved, 'attempt_file': attempt_file,
+                             'keys': [key], 'model': model or args.model, 'category': 'bn_repair',
+                             'error': str(exc)})
+            print(f'  {key}: Bangla-only repair failed: {exc}')
+
+    def settle(batch, temperature, hint=None, model=None, cat='main', retry_number=0):
         failed = []
         try:
-            reply = run_request(batch, temperature, hint, model, cat)
-        except Exception as e:
-            print(f'  request {batch[0]}..{batch[-1]} failed: {e}')
-            msg = f'your reply could not be used ({str(e)[:120]})'
-            if isinstance(e, json.JSONDecodeError) or 'Expecting' in str(e) or 'JSON' in str(e):
-                msg += ('; return strictly valid JSON: inside text fragments use only curly quotes “ ” ‘ ’, '
-                        'never a straight double quote, and no trailing commas')
-            return [(ay, [msg]) for ay in batch]
+            reply, attempt_id, attempt_file = run_request(batch, temperature, hint, model, cat)
+        except Exception as exc:
+            attempt_id = getattr(exc, 'attempt_id', None)
+            attempt_file = getattr(exc, 'attempt_file', None)
+            print(f'  request {batch[0]}..{batch[-1]} failed: {exc}')
+            msg = f'reply could not be used ({str(exc)[:140]})'
+            if isinstance(exc, json.JSONDecodeError) or 'JSON' in str(exc):
+                msg += '; return one valid JSON object with a flat list of {words,en,bn} objects per ayah'
+            for ay in batch:
+                key = f'{ay[0]}:{ay[1]}'
+                mark_invalid(key, attempt_id, attempt_file, [msg], retry_number, cat)
+                failed.append((ay, [msg]))
+            return failed
         for s, a in batch:
             key = f'{s}:{a}'
-            errs, norm = (normalise(reply.get(key), src.n_words(s, a), max_phrase_words=args.max_phrase_words,
-                          src_words=src.align_words(s, a))
-                          if key in reply else (['missing from reply'], []))
+            if key in reply and isinstance(reply.get(key), list):
+                repair_missing_bn(s, a, reply[key], model or args.model, cat)
+            errs, chunks = (normalise(reply.get(key), src.n_words(s, a),
+                                      max_phrase_words=args.max_phrase_words,
+                                      src_words=src.align_words(s, a))
+                            if key in reply else (['missing from reply'], []))
             if errs:
                 print(f'  {key}: invalid ({errs[0]}{" ..." if len(errs) > 1 else ""})')
-                log.write(json.dumps({'keys': [key], 'model': model or args.model, 'validation_errors': errs},
-                                     ensure_ascii=False) + '\n')
-                log.flush()
+                mark_invalid(key, attempt_id, attempt_file, errs, retry_number, cat)
                 failed.append(((s, a), errs))
                 continue
+            resolve_invalid(key, attempt_id, attempt_file, retry_number)
+            reasons, mean = assess(chunks, args.coarse_mean, args.review_chunk_words)
+            source_words = src.source_trace(s, a)
+            source_arabic = ' '.join(w['arabic'] for w in source_words)
+            refs = src.ayah_references(s, a)
             with open(raw_path(s, a), 'w', encoding='utf-8') as fh:
-                json.dump({'key': key, 'model': model or args.model, 'clauses': norm,
-                           'coarse': bool(assess(norm, args.coarse_mean, args.max_clause_words)[0]),
-                           'reasons': assess(norm, args.coarse_mean, args.max_clause_words)[0],
-                           'refined': False, 'escalated': False}, fh, ensure_ascii=False)
+                json.dump({
+                    'key': key, 'model': model or args.model,
+                    'final_attempt_id': attempt_id, 'final_attempt_file': attempt_file,
+                    'chunks': chunks, 'mean_words_per_chunk': round(mean, 4),
+                    'coarse': bool(reasons), 'reasons': reasons,
+                    'refined': False, 'escalated': False,
+                    'source': {
+                        'surah': s, 'ayah': a, 'word_count': len(source_words),
+                        'arabic_ayah': source_arabic, 'words': source_words,
+                        'references': refs,
+                    },
+                }, fh, ensure_ascii=False, indent=2)
             usage['words'] += src.n_words(s, a)
         return failed
 
     failed = []
-    with cf.ThreadPoolExecutor(max_workers=args.workers) as ex:
-        for i, f in enumerate(ex.map(lambda b: settle(b, 0.0), batches), 1):
-            failed += f
-            print(f'batch {i}/{len(batches)} done ({len(f)} failed)')
-        for f in ex.map(lambda ay: settle([ay], 0.0, model=args.long_model, cat='long'), long_items):
-            failed += f
+    with cf.ThreadPoolExecutor(max_workers=args.workers) as executor:
+        for i, failures in enumerate(executor.map(lambda b: settle(b, 0.0), batches), 1):
+            failed += failures
+            print(f'batch {i}/{len(batches)} done ({len(failures)} failed)')
+        for failures in executor.map(lambda ay: settle([ay], 0.0, model=args.long_model, cat='long'), long_items):
+            failed += failures
         if long_items:
-            print(f'long ayahs done ({len(long_items)})')
+            print(f'individual long ayahs done ({len(long_items)})')
         for attempt in range(args.retries):
             if not failed:
                 break
             print(f'retry {attempt + 1}: {len(failed)} ayah(s) alone at temperature 0.3')
-            failed = [x for f in ex.map(lambda fe: settle([fe[0]], 0.3, fe[1], model_for(fe[0]), 'long' if fe[0] in long_set else 'main'), failed) for x in f]
+            retry_work = failed
+            retry_number = attempt + 1
+            failed = [item for group in executor.map(
+                lambda fe: settle([fe[0]], 0.3, fe[1],
+                                  args.long_model if fe[0] in long_set else args.model,
+                                  'long' if fe[0] in long_set else 'main', retry_number), retry_work) for item in group]
 
-    # granularity pass: one finer re-run for ayahs the model segmented too coarsely
     def refine(ay):
         s, a = ay
-        d = load_json(raw_path(s, a))
-        r1, l1, m1 = assess(d['clauses'], args.coarse_mean, args.max_clause_words)
+        path = raw_path(s, a)
+        data = load_json(path)
+        old_chunks = data['chunks']
+        old_reasons, _ = assess(old_chunks, args.coarse_mean, args.review_chunk_words)
         try:
-            reply = run_request([ay], 0.3, coarse_hint(d['clauses'], r1, args.max_clause_words), model_for(ay),
+            reply, attempt_id, attempt_file = run_request([ay], 0.3,
+                                coarse_hint(old_chunks, old_reasons, args.review_chunk_words),
+                                args.long_model if ay in long_set else args.model,
                                 'long' if ay in long_set else 'main')
-            errs, norm = normalise(reply.get(f'{s}:{a}'), src.n_words(s, a), max_phrase_words=args.max_phrase_words,
-                                   src_words=src.align_words(s, a))
-        except Exception as e:
-            errs, norm = [str(e)], []
+            errs, new_chunks = normalise(reply.get(f'{s}:{a}'), src.n_words(s, a),
+                                         max_phrase_words=args.max_phrase_words,
+                                         src_words=src.align_words(s, a))
+        except Exception as exc:
+            errs, new_chunks = [str(exc)], []
         better = False
         if not errs:
-            r2, l2, m2 = assess(norm, args.coarse_mean, args.max_clause_words)
-            better = (l2, m2) < (l1, m1)            # fewer over-long clauses first, then finer phrases
-        if better:
-            d.update(clauses=norm, coarse=bool(r2), reasons=r2, model=model_for(ay))
-        d['refined'] = True
-        with open(raw_path(s, a), 'w', encoding='utf-8') as fh:
-            json.dump(d, fh, ensure_ascii=False)
+            better = granularity_score(new_chunks, args.review_chunk_words) < \
+                     granularity_score(old_chunks, args.review_chunk_words)
+            if better:
+                reasons, mean = assess(new_chunks, args.coarse_mean, args.review_chunk_words)
+                data.update(chunks=new_chunks, mean_words_per_chunk=round(mean, 4),
+                            coarse=bool(reasons), reasons=reasons)
+        data['refined'] = True
+        with open(path, 'w', encoding='utf-8') as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
         return better
 
     if args.coarse_retries:
-        pend = [ay for ay in items if os.path.exists(raw_path(*ay))
-                and load_json(raw_path(*ay)).get('coarse') and not load_json(raw_path(*ay)).get('refined')]
-        if pend:
-            print(f'granularity: {len(pend)} ayah(s) segmented too coarsely; re-running once at temperature 0.3')
-            with cf.ThreadPoolExecutor(max_workers=args.workers) as ex:
-                gained = sum(ex.map(refine, pend))
-            print(f'granularity: {gained}/{len(pend)} came back finer')
-    # escalation: ayahs still flagged (too coarse, or meaning possibly dropped/moved/doubled) get one run on a stronger model
-    def mflags(s, a, norm):
-        return meaning_flags({w: ge for w, ar, ge, gb in src.words(s, a)}, norm)
+        pending = [ay for ay in items if os.path.exists(raw_path(*ay))
+                   and load_json(raw_path(*ay)).get('coarse')
+                   and not load_json(raw_path(*ay)).get('refined')]
+        if pending:
+            print(f'chunk review: {len(pending)} ayah(s) have large/coarse chunks; requesting one finer pass')
+            with cf.ThreadPoolExecutor(max_workers=args.workers) as executor:
+                gained = sum(executor.map(refine, pending))
+            print(f'chunk review: {gained}/{len(pending)} improved under the size heuristic')
+
+    def flags_for(s, a, chunks):
+        gloss = {w: ge for w, ar, ge, gb in src.words(s, a)}
+        return meaning_flags(gloss, chunks)
 
     def escalate(ay):
         s, a = ay
-        d = load_json(raw_path(s, a))
-        r1, l1, m1 = assess(d['clauses'], args.coarse_mean, args.max_clause_words)
-        f1 = mflags(s, a, d['clauses'])
-        hint = coarse_hint(d['clauses'], r1, args.max_clause_words) if r1 else []
-        if f1:
-            hint.append('your earlier answer may have lost, moved or doubled meaning: ' + '; '.join(f1[:4])
-                        + '. Each fragment must translate only its own Arabic words, and every word exactly once')
+        path = raw_path(s, a)
+        data = load_json(path)
+        old_chunks = data['chunks']
+        old_reasons, _ = assess(old_chunks, args.coarse_mean, args.review_chunk_words)
+        old_flags = flags_for(s, a, old_chunks)
+        hint = coarse_hint(old_chunks, old_reasons, args.review_chunk_words) if old_reasons else []
+        if old_flags:
+            hint.append('possible moved/dropped/doubled gloss meaning: ' + '; '.join(old_flags[:4]) +
+                        '. Each chunk must translate only its own Arabic words.')
         try:
-            reply = run_request([ay], 0.0, hint, args.escalate_model, 'escalate')
-            errs, norm = normalise(reply.get(f'{s}:{a}'), src.n_words(s, a), max_phrase_words=args.max_phrase_words,
-                                   src_words=src.align_words(s, a))
-        except Exception as e:
-            errs, norm = [str(e)], []
+            reply, attempt_id, attempt_file = run_request([ay], 0.0, hint, args.escalate_model, 'escalate')
+            errs, new_chunks = normalise(reply.get(f'{s}:{a}'), src.n_words(s, a),
+                                         max_phrase_words=args.max_phrase_words,
+                                         src_words=src.align_words(s, a))
+        except Exception as exc:
+            errs, new_chunks = [str(exc)], []
         better = False
         if not errs:
-            r2, l2, m2 = assess(norm, args.coarse_mean, args.max_clause_words)
-            # fewer problems wins, but never by merging phrases into a much coarser segmentation
-            better = ((l2 + len(mflags(s, a, norm)), m2) < (l1 + len(f1), m1)
-                      and (m2 <= m1 + 0.3 or m2 <= args.coarse_mean))
-        if better:
-            d.update(clauses=norm, coarse=bool(r2), reasons=r2, model=args.escalate_model)
-        d['escalated'] = True
-        with open(raw_path(s, a), 'w', encoding='utf-8') as fh:
-            json.dump(d, fh, ensure_ascii=False)
+            new_flags = flags_for(s, a, new_chunks)
+            old_score = (len(old_flags),) + granularity_score(old_chunks, args.review_chunk_words)
+            new_score = (len(new_flags),) + granularity_score(new_chunks, args.review_chunk_words)
+            better = new_score < old_score
+            if better:
+                reasons, mean = assess(new_chunks, args.coarse_mean, args.review_chunk_words)
+                data.update(chunks=new_chunks, mean_words_per_chunk=round(mean, 4),
+                            coarse=bool(reasons), reasons=reasons, model=args.escalate_model)
+        data['escalated'] = True
+        with open(path, 'w', encoding='utf-8') as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)
         return better
 
-    n_esc = [0]
     if args.escalate_model:
-        pend = []
+        pending = []
         for ay in items:
-            if os.path.exists(raw_path(*ay)):
-                d = load_json(raw_path(*ay))
-                if not d.get('escalated') and d.get('model') != args.escalate_model and (
-                        d.get('coarse') or mflags(ay[0], ay[1], d['clauses'])):
-                    pend.append(ay)
-        n_esc[0] = len(pend)
-        if pend:
-            print(f'escalation: {len(pend)} flagged ayah(s) re-run once on {args.escalate_model}')
-            with cf.ThreadPoolExecutor(max_workers=args.workers) as ex:
-                gained = sum(ex.map(escalate, pend))
-            print(f'escalation: {gained}/{len(pend)} came back better')
+            path = raw_path(*ay)
+            if os.path.exists(path):
+                data = load_json(path)
+                if data.get('coarse') or flags_for(ay[0], ay[1], data['chunks']):
+                    pending.append(ay)
+        if pending:
+            print(f'escalation: {len(pending)} ayah(s) remain flagged; trying {args.escalate_model}')
+            with cf.ThreadPoolExecutor(max_workers=args.workers) as executor:
+                improved = sum(executor.map(escalate, pending))
+            print(f'escalation: {improved}/{len(pending)} improved under the automatic checks')
+
     left = {}
     for s, a in items:
-        if os.path.exists(raw_path(s, a)):
-            d = load_json(raw_path(s, a))
-            why = list(d.get('reasons') or []) + mflags(s, a, d['clauses'])
+        path = raw_path(s, a)
+        if os.path.exists(path):
+            data = load_json(path)
+            why = list(data.get('reasons') or []) + flags_for(s, a, data['chunks'])
             if why:
-                left[f'{s}:{a}'] = why
-    json.dump(left, open(os.path.join(run, 'flags.json'), 'w'), ensure_ascii=False, indent=1)
+                left[f'{s}:{a}'] = list(dict.fromkeys(why))
+    with open(os.path.join(run, 'flags.json'), 'w', encoding='utf-8') as fh:
+        json.dump(left, fh, ensure_ascii=False, indent=2)
     if left:
-        print(f'{len(left)} ayah(s) still flagged (runs/{args.tag}/flags.json) - review these first')
-    still = [f'{s}:{a}' for s, a in items if os.path.exists(raw_path(s, a)) and load_json(raw_path(s, a)).get('coarse')]
-    json.dump({k: load_json(raw_path(*map(int, k.split(':')))).get('reasons') for k in still},
-              open(os.path.join(run, 'coarse.json'), 'w'), indent=1)
-    if still:
-        print(f'{len(still)} ayah(s) coarse' + (' even after the re-run' if args.coarse_retries else '') +
-              f' (runs/{args.tag}/coarse.json) - review these first')
+        print(f'{len(left)} ayah(s) flagged for human review (runs/{args.tag}/flags.json)')
 
+    still = [f'{s}:{a}' for s, a in items if os.path.exists(raw_path(s, a))
+             and load_json(raw_path(s, a)).get('coarse')]
+    with open(os.path.join(run, 'coarse.json'), 'w', encoding='utf-8') as fh:
+        json.dump({key: load_json(raw_path(*map(int, key.split(':')))).get('reasons') for key in still},
+                  fh, ensure_ascii=False, indent=2)
+    if still:
+        print(f'{len(still)} ayah(s) still have chunk-size review flags (runs/{args.tag}/coarse.json)')
+
+    for key, events in list(pending_retry_events.items()):
+        for event in events:
+            append_retry_event({
+                'event_id': uuid.uuid4().hex,
+                'event': 'invalid_response_unresolved',
+                'ayah': key,
+                'original_event_id': event['event_id'],
+                'original_attempt_id': event['attempt_id'],
+                'status': 'unresolved_after_configured_retries',
+                'validation_errors': event['validation_errors'],
+                'raw_original_response_available': bool(event.get('attempt_file')),
+            })
     log.close()
     done = [(s, a) for s, a in items if os.path.exists(raw_path(s, a))]
-    json.dump({f'{ay[0]}:{ay[1]}': errs for ay, errs in failed}, open(os.path.join(run, 'failed.json'), 'w'), indent=1)
+    failed_keys = {f'{s}:{a}': reasons for (s, a), reasons in failed}
+    with open(os.path.join(run, 'failed.json'), 'w', encoding='utf-8') as fh:
+        json.dump(failed_keys, fh, ensure_ascii=False, indent=2)
     print(f'\nvalidated {len(done)}/{len(items)} ayahs; failed {len(failed)} (runs/{args.tag}/failed.json)')
     if usage['calls']:
-        print(f'this run: {usage["calls"]} calls, {usage["prompt_tokens"]:,} in / {usage["completion_tokens"]:,} out tokens, '
-              f'reported cost ${usage["cost"]:.4f}')
-        for cat, c in sorted(by_cat.items()):
-            share = c['reason'] / c['out'] if c['out'] else 0
-            print(f'  {cat:9s} {c["calls"]:4d} calls  {c["in"]:>9,} in  {c["out"]:>8,} out  '
-                  f'(reasoning {c["reason"]:,} = {share:.0%})  ${c["cost"]:.4f}')
-            if share > 0.25:
-                print(f'    ^ {cat}: more than a quarter of the output tokens went on hidden reasoning; '
-                      f'lower it with --{"" if cat == "main" else cat + "-"}reasoning minimal (or none)')
-        # whole-Quran estimate, step by step (valid for a fresh, uninterrupted run; escalation volume varies)
-        full_long = [k for k in src.maxkey if args.long_model and src.n_words(*k) > args.long_words]
-        fl_words = sum(src.n_words(*k) for k in full_long)
-        nl_words_run = sum(src.n_words(*ay) for ay in todo if ay not in long_set)
-        nl_ayahs_run = sum(1 for ay in todo if ay not in long_set)
-        lg_words_run = sum(src.n_words(*ay) for ay in long_items)
-        parts = []
-        if by_cat.get('main') and nl_words_run:
-            parts.append(('batched Haiku passes', by_cat['main']['cost'] / nl_words_run * (FULL_QURAN_WORDS - fl_words)))
-        if by_cat.get('long') and lg_words_run:
-            parts.append((f'{len(full_long)} long ayahs', by_cat['long']['cost'] / lg_words_run * fl_words))
-        if by_cat.get('escalate') and n_esc[0] and nl_ayahs_run:
-            rate = n_esc[0] / nl_ayahs_run
-            parts.append((f'escalation ({rate:.0%} of ayahs)', by_cat['escalate']['cost'] / n_esc[0] * rate
-                          * (len(src.maxkey) - len(full_long))))
-        if parts:
-            print('whole-Quran estimate from this run:')
-            for name, v in parts:
-                print(f'  {name:32s} ~${v:,.2f}')
-            print(f'  {"total":32s} ~${sum(v for _, v in parts):,.2f}')
+        print(f'this run: {usage["calls"]} calls, {usage["prompt_tokens"]:,} input / '
+              f'{usage["completion_tokens"]:,} output tokens, reported cost ${usage["cost"]:.4f}')
+        for category, stat in sorted(by_cat.items()):
+            reasoning_share = stat['reason'] / stat['out'] if stat['out'] else 0
+            print(f'  {category:9s} {stat["calls"]:4d} calls {stat["in"]:>9,} in {stat["out"]:>8,} out '
+                  f'(reasoning {stat["reason"]:,} = {reasoning_share:.0%}) ${stat["cost"]:.4f}')
+        # Rough whole-Quran projection from the observed API cost per source word.
+        long_keys = [key for key in src.maxkey if args.long_model and src.n_words(*key) > args.long_words]
+        long_words = sum(src.n_words(*key) for key in long_keys)
+        regular_words = FULL_QURAN_WORDS - long_words
+        estimate_parts = []
+        if by_cat.get('main') and regular_words:
+            words_run = sum(src.n_words(*ay) for ay in done if ay not in long_set)
+            if words_run:
+                estimate_parts.append(('regular ayahs', by_cat['main']['cost'] / words_run * regular_words))
+        if by_cat.get('long') and long_words:
+            words_run = sum(src.n_words(*ay) for ay in done if ay in long_set)
+            if words_run:
+                estimate_parts.append(('long ayahs', by_cat['long']['cost'] / words_run * long_words))
+        if estimate_parts:
+            print('rough whole-Quran estimate from this run:')
+            for name, cost in estimate_parts:
+                print(f'  {name:20s} ~${cost:,.2f}')
+            print(f'  {"total":20s} ~${sum(v for _, v in estimate_parts):,.2f}')
 
-    if args.no_merge:
+    if args.no_merge or not done:
         return
     by_surah = {}
     for s, a in done:
-        d = load_json(raw_path(s, a))
-        by_surah.setdefault(s, {})[f'{s}:{a}'] = d['clauses']
-    for s, d in sorted(by_surah.items()):
-        mf = os.path.join(run, f'merge-{s:03d}.json')
-        json.dump(d, open(mf, 'w', encoding='utf-8'), ensure_ascii=False)
-        models = sorted({load_json(raw_path(s, int(k.split(':')[1])))['model'] for k in d})
-        subprocess.run([sys.executable, os.path.join(ROOT, 'tools/collect.py'), '--surah', str(s), '--file', mf,
-                        '--out-dir', out_dir, '--model', ' + '.join(models)], check=True)
+        data = load_json(raw_path(s, a))
+        by_surah.setdefault(s, {})[f'{s}:{a}'] = data['chunks']
+    for s, data in sorted(by_surah.items()):
+        merge_file = os.path.join(run, f'merge-{s:03d}.json')
+        with open(merge_file, 'w', encoding='utf-8') as fh:
+            json.dump(data, fh, ensure_ascii=False)
+        models = sorted({load_json(raw_path(s, int(key.split(':')[1])))['model'] for key in data})
+        subprocess.run([sys.executable, os.path.join(ROOT, 'tools/collect.py'), '--surah', str(s),
+                        '--file', merge_file, '--out-dir', out_dir, '--model', ' + '.join(models)], check=True)
 
 
 if __name__ == '__main__':
