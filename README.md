@@ -33,7 +33,52 @@ quran-annotations/
 └── sources/                   the read-only layer (see sources/README.md)
 ```
 
-## Quickstart
+## Pilot quickstart (combined English + Bangla pass, Claude Haiku 5.5 via OpenRouter)
+
+```bash
+export OPENROUTER_API_KEY=sk-or-...
+python3 tools/run_llm.py --pilot pilot.txt --tag pilot1 --dry-run   # inspect the prompt, no cost
+python3 tools/run_llm.py --pilot pilot.txt --tag pilot1             # run, validate, merge
+python3 qa.py --annotations-dir runs/pilot1/annotations --no-baseline
+python3 tools/chunker_report.py --annotations-dir runs/pilot1/annotations --out runs/pilot1/chunker_report.md
+```
+
+- One call per batch of consecutive ayahs (<= 220 words, <= 8 ayahs); one reply carries English **and**
+  Bangla per phrase; `collect.py` splits it into the two files (identical spans).
+- Resumable: validated ayahs are cached in `runs/<tag>/raw/`; re-running only pays for the rest.
+  Every API reply is logged in `runs/<tag>/calls.jsonl`; token use and an extrapolated whole-Quran cost
+  are printed at the end.
+- Pilots write to `runs/<tag>/annotations/`, never over the hand-edited Surah 67 sample
+  (`collect.py` refuses unless `--force`).
+- The chunker file is never shown to the model; it is only used by `qa.py` / `chunker_report.py` afterwards.
+  It covers surahs 1-8, 59-114 (and part of 9), not e.g. Surah 36.
+- Each output phrase carries `ar` (its Arabic words copied from the input). Word positions are derived by
+  aligning the copies with the source, so the model never does index arithmetic; a copy that does not match
+  is rejected and retried.
+- Granularity: an ayah whose phrases are too coarse (mean > 2.4 Arabic words per phrase, or one phrase per clause)
+  or that has a clause longer than 6 words (`--max-clause-words`), gets one finer re-run (`--coarse-retries 0` disables); the better result is kept. Ayahs still coarse are listed in
+  `runs/<tag>/coarse.json`. This never blocks an ayah and sets no hard phrase-size limit.
+- `python3 tools/review_flags.py --annotations-dir runs/<tag>/annotations --out runs/<tag>/review_flags.md` prints
+  granularity numbers per surah next to the Mulk prototype's, and lists ayahs to review first (Bangla address register
+  differs from the reference; a phrase that looks like it dropped a word). Heuristic, never blocks.
+- The prompt tells the model the Bangla address register (respectful আপনি/…ুন vs plain তুমি/বল), computed from the
+  Bangla reference translation of each ayah.
+- Model routing: ayahs longer than 40 words (99 in the Quran) go one by one to `--long-model` (default Claude Sonnet 5.5);
+  everything else is batched on `--model` (Haiku 5.5). After the Haiku passes, ayahs still flagged (too coarse, or the
+  heuristic says meaning may be dropped / moved / doubled) get one run on `--escalate-model`; the better result is kept.
+  Empty string disables either. Remaining flags: `runs/<tag>/flags.json`. The chunker is NOT used to choose these
+  ayahs, so it stays an independent audit. Provenance records every model used.
+- Optional `tools/conform_chunker.py --annotations-dir runs/<tag>/annotations`: splits a clause wherever a chunker
+  boundary falls on a phrase end inside it (English and Bangla identically; nothing is re-translated) and lists the
+  boundaries that fall inside a phrase, which need a reviewer. It makes "clause ends also chunker ends" non-independent
+  for the ayahs it touches (`conformed: [...]` is recorded); the planned EQTB/waqf fences remain independent.
+- Choosing the long-ayah threshold from data: `tools/sample_ayahs.py --out band_sample.txt --exclude pilot.txt` draws
+  a stratified sample (by Arabic words per ayah) from chunker-covered ayahs; run it on a model with
+  `--long-model '' --escalate-model '' --coarse-retries 0` and read the "By ayah length" table of
+  `tools/chunker_report.py`. Output budgets are automatic (about 60 tokens per word, floor 4000).
+- The old two-pass prompts live in `prompts/two-pass/` as a fallback.
+
+## Quickstart (sample)
 
 ```bash
 python3 qa.py                 # verify sources + annotations (en + bn, surah 67 sample)
@@ -111,8 +156,6 @@ Both scripts are stdlib-only Python 3, offline and deterministic.
 
 - EQTB clause starts ≈ annotation clause starts (`sources/eqtb/Quranic.csv`).
 - Waqf marks → clause starts (15/15 held on the prototype).
-- Translation family for the whole Quran in **English** (only surah 67 is pinned
-  today; the Bangla translation family is whole-Quran already).
 
 ## License status
 

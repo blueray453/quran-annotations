@@ -37,13 +37,15 @@ sources:
   - id: translation_ayah
     role: annotation_package
     description: >-
-      Whole-ayah English reference translation. Surah 67 pinned; whole-Quran fetch (QUL) pending.
+      Whole-ayah English reference translation (Sahih International). Whole Quran (6,236 ayahs) via en-sahih-international-simple.json; the Surah 67 file is kept as the original pin (identical text for 67).
     license: unverified-pending
     license_note: >-
       Sahih International attribution requirements to be checked
     files:
       - path: sources/translation/mulk-en-sahih.json
         sha256: 28ba31482c8a02bb4a8e34a94a93852c3744188b71ce5af5f459da26ca7dc082
+      - path: sources/translation/en-sahih-international-simple.json
+        sha256: 57df29716a55f6aa1f17c70f101872303f8b814ab7ba72f76993d9d5e3000750
 
   - id: audio_timestamps
     role: runtime_join

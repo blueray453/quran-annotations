@@ -48,7 +48,8 @@ KNOWN_MISSING_WBW = {('2', '181', '4'), ('8', '6', '5'), ('13', '37', '9')}
 KNOWN_MISSING_WBW_BN = {('2', '181', '4'), ('8', '6', '5'), ('13', '37', '9')}
 BASELINE_67 = (333, 213, 86)
 STATUS_ENUM = {'auto', 'needs_human', 'reviewed'}
-CONVENTIONS_VERSION = '2.1'
+CONVENTIONS_VERSION = '2.2'
+BASELINE_ON = True      # off for pilot runs that re-annotate surah 67 (--no-baseline)
 
 
 def is_bengali(ch):
@@ -244,7 +245,7 @@ def qa_surah(rep, s, doc, src):
     else:
         rep.info(f'surah {s}: no chunker coverage for annotated ayahs')
 
-    if s == 67:
+    if s == 67 and BASELINE_ON:
         got = (tot_w, tot_p, tot_c)
         if got == BASELINE_67:
             rep.ok(f'surah 67 baseline replay: {got[0]} words / {got[1]} phrases / {got[2]} clauses')
@@ -343,7 +344,7 @@ def qa_surah_bn(rep, s, bn_doc, en_doc, src):
     elif src.translation_bn is None:
         rep.info(f'bn surah {s}: no bn translation source loaded; translation_bn joins skipped')
 
-    if s == 67 and not missing:
+    if s == 67 and BASELINE_ON and not missing:
         got = (tot_w, tot_p, tot_c)
         if got == BASELINE_67:
             rep.ok(f'bn surah 67 baseline replay: {got[0]} words / {got[1]} phrases / {got[2]} clauses '
@@ -355,7 +356,14 @@ def qa_surah_bn(rep, s, bn_doc, en_doc, src):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--surah', type=int, action='append', help='only these surahs (repeatable)')
+    ap.add_argument('--annotations-dir', default=os.path.join(ROOT, 'annotations'),
+                    help='annotation directory to check (default: annotations/)')
+    ap.add_argument('--no-baseline', action='store_true',
+                    help='skip the surah-67 hand-edited baseline replay (pilot re-annotations)')
     args = ap.parse_args()
+    global BASELINE_ON
+    BASELINE_ON = not args.no_baseline
+    adir = os.path.abspath(args.annotations_dir)
 
     rep = Report()
 
@@ -378,10 +386,10 @@ def main():
             rep.ok(f'source integrity: all {sum(len(f["files"]) for f in fams)} pinned files match sha256')
 
     src = Sources()
-    pattern = os.path.join(ROOT, 'annotations', 'surah-*.json')
+    pattern = os.path.join(adir, 'surah-*.json')
     files = sorted(glob.glob(pattern))
     if not files:
-        rep.fail('no annotations/surah-*.json files found')
+        rep.fail(f'no surah-*.json files found in {adir}')
     en_docs = {}
     for path in files:
         s = int(os.path.basename(path)[6:9])
@@ -390,7 +398,7 @@ def main():
         en_docs[s] = load_json(path)
         qa_surah(rep, s, en_docs[s], src)
 
-    bn_files = sorted(glob.glob(os.path.join(ROOT, 'annotations', 'bn', 'surah-*.json')))
+    bn_files = sorted(glob.glob(os.path.join(adir, 'bn', 'surah-*.json')))
     for path in bn_files:
         s = int(os.path.basename(path)[6:9])
         if args.surah and s not in args.surah:
