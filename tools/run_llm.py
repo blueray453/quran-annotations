@@ -11,6 +11,19 @@ Live run:
 The model returns one flat list of {words,en,bn} chunks per ayah. Source word positions
 are validated directly; exact Arabic spelling is reconstructed from the source text.
 No clause segmentation or clause-size scoring is performed.
+
+v7.2: strict JSON schema is now OFF by default (the luna_schema_smoke A/B doubled
+first-pass invalids and hard-failed 2:282 three times under schema; opt back in with
+--schema). Retries on boundary-class failures carry an explicit re-tiling directive,
+and --retry-reasoning lets retries run with reasoning enabled for stubborn ayahs.
+
+v7.3: retries no longer burn money on deterministic defects. Every validation
+failure gets a (class, location) signature; with --retry-policy auto (default) an
+ayah whose signature repeats is NOT retried again — it is printed and written to
+runs/<tag>/deterministic_failures.json immediately, with all attempt files
+referenced. --retry-policy always restores unconditional retries; never retries
+nothing. Typographic marks (” ’ — …) are now stripped from en/bn at ingest via
+ayahlib.plain_text.
 """
 import argparse
 import concurrent.futures as cf
@@ -26,6 +39,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import ayahlib  # noqa: E402
 from ayahlib import ROOT, Src, ayah_block, load_json, meaning_flags, normalise, parse_json_object  # noqa: E402
 
 API = 'https://openrouter.ai/api/v1/chat/completions'
@@ -134,7 +148,85 @@ def coarse_hint(chunks, reasons, review_chunk_words):
     ]
 
 
+BOUNDARY_MARKERS = ('gap/overlap', 'tiling ends', 'expected ', 'missing from reply',
+                    'words never covered', 'not contiguous', 'out of range')
+
+
+def retry_hint(errors):
+    """Validator errors verbatim, plus an explicit re-tiling directive for
+    boundary-class failures (the luna_schema_smoke 2:282 failure shape: the model
+    reordered/skipped words and lost coverage partway through the ayah)."""
+    text = ' '.join(errors).lower()
+    if not any(marker in text for marker in BOUNDARY_MARKERS):
+        return errors
+    return list(errors) + [
+        'The previous attempt broke the word tiling. Re-emit the complete chunk list: the '
+        "concatenated 'words' fields must cover 1..N exactly once, strictly in Arabic order, "
+        'with no gaps, no overlaps and no reordering. A two-element list [a, b] covers words '
+        'a..b inclusive; a longer list must itself be contiguous. Never skip or move an Arabic '
+        'word, and never append words to the wrong chunk.',
+    ]
+
+
+def failure_signature(errors):
+    """(class, location) signature of one validation failure. When the same signature
+    repeats across attempts of the same ayah, the defect is deterministic (the
+    luna_schema_smoke 2:282 shape) and further retries only spend money."""
+    text = ' '.join(str(e) for e in errors)
+    low = text.lower()
+    if 'gap/overlap' in low or 'expected' in low or 'reordering' in low or 'outside ayah bounds' in low:
+        cls = 'tiling'
+    elif 'tiling ends' in low or 'no chunks' in low or 'missing from reply' in low:
+        cls = 'coverage'
+    elif 'empty en' in low or 'empty bn' in low:
+        cls = 'empty_field'
+    elif 'json' in low or 'expecting value' in low or 'parse' in low:
+        cls = 'parse'
+    elif 'script' in low:
+        cls = 'script'
+    else:
+        cls = 'other'
+    m = re.search(r'word (\d+)', text)
+    if not m:
+        m = re.search(r'chunk (\d+)', text)
+    return (cls, m.group(1) if m else '-')
+
+
 # ------------------------------------------------------------------ model call
+
+def annotation_schema(key):
+    """Strict JSON schema for one ayah's flat chunk list.
+
+    Single-ayah requests only: strict mode requires every object key to be
+    declared, so the dynamic "surah:ayah" key is declared per request. The
+    schema is deliberately minimal (types + required + additionalProperties);
+    emptiness, contiguity and coverage stay the validator's job.
+    """
+    return {
+        'name': 'quran_flat_phrase_chunks',
+        'strict': True,
+        'schema': {
+            'type': 'object',
+            'properties': {
+                key: {
+                    'type': 'array',
+                    'items': {
+                        'type': 'object',
+                        'properties': {
+                            'words': {'type': 'array', 'items': {'type': 'integer'}},
+                            'en': {'type': 'string'},
+                            'bn': {'type': 'string'},
+                        },
+                        'required': ['words', 'en', 'bn'],
+                        'additionalProperties': False,
+                    },
+                },
+            },
+            'required': [key],
+            'additionalProperties': False,
+        },
+    }
+
 
 def auto_budget(words):
     """Output-token cap (~60 tokens per source word plus headroom)."""
@@ -154,7 +246,8 @@ def reasoning_param(mode):
     raise SystemExit(f'unknown reasoning mode {mode!r} (off|none|minimal|low|medium|high|default|max:N)')
 
 
-def call_openrouter(args, system, user, temperature, model=None, max_tokens=None, reasoning='off'):
+def call_openrouter(args, system, user, temperature, model=None, max_tokens=None, reasoning='off',
+                    response_format=None):
     model = model or args.model
     system_block = {'type': 'text', 'text': system}
     # OpenRouter's explicit cache_control marker is documented for Anthropic;
@@ -171,6 +264,8 @@ def call_openrouter(args, system, user, temperature, model=None, max_tokens=None
             {'role': 'user', 'content': user},
         ],
     }
+    if response_format:
+        body['response_format'] = response_format
     rp = reasoning_param(reasoning)
     if rp:
         body['reasoning'] = rp
@@ -198,11 +293,20 @@ def call_openrouter(args, system, user, temperature, model=None, max_tokens=None
             return content, usage, resp
         except urllib.error.HTTPError as exc:
             last = f'HTTP {exc.code}: {exc.read().decode("utf-8", "replace")[:400]}'
-            if exc.code == 400 and 'reasoning' in body:
-                body.pop('reasoning')
-                if model not in _warned:
-                    _warned.add(model)
-                    print(f'  warning: {model} rejected the reasoning setting; retrying without it')
+            if exc.code == 400:
+                # Drop optional params one at a time so providers that reject any of
+                # them still get the call through (order: schema, reasoning, temperature).
+                for dropped, label in (('response_format', 'response_format'),
+                                       ('reasoning', 'reasoning'),
+                                       ('temperature', 'temperature')):
+                    if dropped in body:
+                        body.pop(dropped)
+                        if (model, dropped) not in _warned:
+                            _warned.add((model, dropped))
+                            print(f'  warning: {model} rejected {label}; retrying without it')
+                        break
+                else:
+                    break
                 continue
             if exc.code not in (408, 429, 500, 502, 503, 504):
                 break
@@ -275,11 +379,30 @@ def main():
     ap.add_argument('--long-max-tokens', type=int, default=0, help='output cap for long ayahs (0 = automatic)')
     ap.add_argument('--mock-flaky', action='store_true', help='self-test: make some mock requests fail once')
     ap.add_argument('--mock-invalid-once', action='store_true', help='self-test: return one structurally invalid mock reply, then a valid retry')
+    ap.add_argument('--mock-invalid-always', action='store_true',
+                    help='self-test: every temperature-0 mock reply is invalid (exercises the '
+                         'deterministic-failure skip and deterministic_failures.json capture)')
     ap.add_argument('--no-bn-wbw', action='store_true', help='omit Bangla word glosses from the prompt')
     ap.add_argument('--no-cache', action='store_true', help='do not mark conventions as cacheable')
     ap.add_argument('--reasoning', default='off', help='normal pass: off|none|minimal|low|medium|high|default|max:N')
     ap.add_argument('--long-reasoning', default='low', help='long ayahs (same values)')
     ap.add_argument('--escalate-reasoning', default='low', help='escalation (same values)')
+    ap.add_argument('--retry-temperature', type=float, default=0.3,
+                    help='sampling temperature for single-ayah retries and the coarse refine pass')
+    ap.add_argument('--retry-reasoning', default='off',
+                    help="reasoning mode for single-ayah retries of regular ayahs "
+                         '(off|none|minimal|low|medium|high|default; default off = current '
+                         "behaviour). Note: providers ignore 'temperature' while reasoning is active")
+    ap.add_argument('--retry-policy', choices=('auto', 'always', 'never'), default='auto',
+                    help='auto (default): retry a failed ayah only while its failure signature '
+                         'is new; once the same defect repeats, log it to deterministic_failures.json '
+                         'and stop retrying (repeat defects do not resolve by resampling). '
+                         'always: retry every failure unconditionally. never: no retry calls at all')
+    ap.add_argument('--schema', dest='schema', action='store_true', default=False,
+                    help='send a strict JSON schema on single-ayah requests (default: off; '
+                         'the luna_schema_smoke A/B made tiling worse on gpt-6-luna — see PATCH_NOTES)')
+    ap.add_argument('--no-schema', dest='schema', action='store_false',
+                    help='disable the strict JSON schema (plain JSON instructions only)')
     ap.add_argument('--out-dir', help='annotation directory (default runs/<tag>/annotations)')
     ap.add_argument('--no-merge', action='store_true')
     ap.add_argument('--dry-run', action='store_true')
@@ -318,6 +441,29 @@ def main():
     retry_lock = threading.Lock()
     pending_retry_events = {}
     retry_attempt_counts = {}
+    sig_log = {}  # ayah key -> [failure_signature, ...] across all attempts
+
+    def note_deterministic(entries):
+        """Capture deterministic failures the moment they are detected, with every
+        attempt file referenced, so no retry spend is repeated on them."""
+        det_path = os.path.join(run, 'deterministic_failures.json')
+        det = load_json(det_path, {}) if os.path.exists(det_path) else {}
+        for key, sig in entries:
+            det[key] = {
+                'signature': list(sig),
+                'attempts': [
+                    {'attempt_number': e.get('attempt_number'),
+                     'attempt_file': e.get('attempt_file'),
+                     'errors': e.get('validation_errors')}
+                    for e in pending_retry_events.get(key, [])
+                ],
+                'note': 'same defect signature repeated; further retries skipped '
+                        '(resampling does not resolve this shape). Inspect the attempt '
+                        'files; fix via prompt/model change, then re-annotate the ayah.',
+            }
+        with open(det_path, 'w', encoding='utf-8') as fh:
+            json.dump(det, fh, ensure_ascii=False, indent=2)
+        return det_path
 
     def persist_attempt(record):
         attempt_id = record.setdefault('attempt_id', uuid.uuid4().hex)
@@ -393,6 +539,9 @@ def main():
     long_items = sorted(long_set)
     regular_items = [ay for ay in todo if ay not in long_set]
     batches = make_batches(regular_items, src, args.max_words, args.max_ayahs)
+    if args.schema and any(len(b) > 1 for b in batches):
+        print('note: strict schema needs a single declared ayah key per request; '
+              'multi-ayah batches run without it — use --max-ayahs 1 for schema enforcement')
     if long_items:
         print(f'{len(long_items)} long ayah(s) (> {args.long_words} words) will run individually via {args.long_model}')
     if args.dry_run:
@@ -412,14 +561,19 @@ def main():
     by_cat = {}
     mock_invalid_seen = set()
 
-    def run_request(batch, temperature, hint=None, model=None, cat='main'):
+    def run_request(batch, temperature, hint=None, model=None, cat='main', reasoning_override=None):
         model = model or args.model
+        u = None  # usage; bound once the provider call returns (parse failures are still billed)
         user = build_user_prompt(template, src, batch, not args.no_bn_wbw, hint)
         attempt_id = uuid.uuid4().hex
         started = time.time()
         words = sum(src.n_words(*ay) for ay in batch)
-        reasoning = {'long': args.long_reasoning, 'escalate': args.escalate_reasoning}.get(cat, args.reasoning)
+        reasoning = reasoning_override or {'long': args.long_reasoning,
+                                           'escalate': args.escalate_reasoning}.get(cat, args.reasoning)
         budget = (args.long_max_tokens if cat == 'long' else args.max_tokens) or auto_budget(words)
+        response_format = None
+        if args.schema and len(batch) == 1 and not args.mock_replay:
+            response_format = annotation_schema(f'{batch[0][0]}:{batch[0][1]}')
         attempt = {
             'attempt_id': attempt_id,
             'kind': 'annotation',
@@ -428,6 +582,7 @@ def main():
             'category': cat,
             'temperature': temperature,
             'reasoning': reasoning,
+            'response_schema': response_format['name'] if response_format else None,
             'started_at_unix': started,
             'request': {
                 'endpoint': API,
@@ -446,9 +601,9 @@ def main():
                     raise RuntimeError('mock transient failure')
                 text, u = mock_call(batch, src, args.mock_coarse)
                 provider_response = {'mock': True}
-                if args.mock_invalid_once and temperature == 0.0:
+                if (args.mock_invalid_once or args.mock_invalid_always) and temperature == 0.0:
                     mock_key = f'{batch[0][0]}:{batch[0][1]}'
-                    if mock_key not in mock_invalid_seen:
+                    if args.mock_invalid_always or mock_key not in mock_invalid_seen:
                         mock_invalid_seen.add(mock_key)
                         malformed = parse_json_object(text)
                         first = malformed[mock_key][0]
@@ -456,7 +611,7 @@ def main():
                         text = json.dumps(malformed, ensure_ascii=False)
             else:
                 text, u, provider_response = call_openrouter(
-                    args, system, user, temperature, model, budget, reasoning
+                    args, system, user, temperature, model, budget, reasoning, response_format
                 )
             attempt.update({
                 'duration_seconds': round(time.time() - started, 2),
@@ -467,7 +622,8 @@ def main():
             })
             try:
                 parsed = parse_json_object(text, [f'{s}:{a}' for s, a in batch])
-                attempt['parse_status'] = 'valid_json_object'
+                attempt['parse_status'] = ('repaired_json' if ayahlib.last_parse_used_repair
+                                           else 'valid_json_object')
             except Exception as parse_exc:
                 attempt['parse_status'] = 'invalid'
                 attempt['parse_error'] = repr(parse_exc)
@@ -485,11 +641,25 @@ def main():
             attempt['error'] = str(exc)
             attempt.setdefault('response_captured', False)
             attempt_id_saved, attempt_file = persist_attempt(attempt)
-            append_call_log({
+            rec = {
                 'attempt_id': attempt_id_saved, 'attempt_file': attempt_file,
                 'keys': attempt['keys'], 'model': model, 'temperature': temperature,
                 'category': cat, 'seconds': attempt['duration_seconds'], 'error': str(exc),
-            })
+            }
+            # A parse/validation failure still consumed a billed API call: count it, or the
+            # printed run totals under-report (luna_schema_smoke run 2 lost one call this way).
+            if u is not None:
+                rec['usage'] = u
+                cat_stats = by_cat.setdefault(cat, {'calls': 0, 'cost': 0.0, 'in': 0, 'out': 0, 'reason': 0})
+                cat_stats['calls'] += 1
+                cat_stats['cost'] += u.get('cost') or 0
+                cat_stats['in'] += u.get('prompt_tokens', 0)
+                cat_stats['out'] += u.get('completion_tokens', 0)
+                usage['prompt_tokens'] += u.get('prompt_tokens', 0)
+                usage['completion_tokens'] += u.get('completion_tokens', 0)
+                usage['cost'] += u.get('cost') or 0
+                usage['calls'] += 1
+            append_call_log(rec)
             setattr(exc, 'attempt_id', attempt_id_saved)
             setattr(exc, 'attempt_file', attempt_file)
             raise
@@ -603,10 +773,12 @@ def main():
                              'error': str(exc)})
             print(f'  {key}: Bangla-only repair failed: {exc}')
 
-    def settle(batch, temperature, hint=None, model=None, cat='main', retry_number=0):
+    def settle(batch, temperature, hint=None, model=None, cat='main', retry_number=0,
+               reasoning_override=None):
         failed = []
         try:
-            reply, attempt_id, attempt_file = run_request(batch, temperature, hint, model, cat)
+            reply, attempt_id, attempt_file = run_request(batch, temperature, hint, model, cat,
+                                                          reasoning_override)
         except Exception as exc:
             attempt_id = getattr(exc, 'attempt_id', None)
             attempt_file = getattr(exc, 'attempt_file', None)
@@ -616,6 +788,7 @@ def main():
                 msg += '; return one valid JSON object with a flat list of {words,en,bn} objects per ayah'
             for ay in batch:
                 key = f'{ay[0]}:{ay[1]}'
+                sig_log.setdefault(key, []).append(failure_signature([msg]))
                 mark_invalid(key, attempt_id, attempt_file, [msg], retry_number, cat)
                 failed.append((ay, [msg]))
             return failed
@@ -629,6 +802,7 @@ def main():
                             if key in reply else (['missing from reply'], []))
             if errs:
                 print(f'  {key}: invalid ({errs[0]}{" ..." if len(errs) > 1 else ""})')
+                sig_log.setdefault(key, []).append(failure_signature(errs))
                 mark_invalid(key, attempt_id, attempt_file, errs, retry_number, cat)
                 failed.append(((s, a), errs))
                 continue
@@ -665,13 +839,42 @@ def main():
         for attempt in range(args.retries):
             if not failed:
                 break
-            print(f'retry {attempt + 1}: {len(failed)} ayah(s) alone at temperature 0.3')
-            retry_work = failed
+            if args.retry_policy == 'never':
+                print(f'retry policy never: keeping {len(failed)} ayah(s) unresolved (no retry spend); '
+                      'details in retry_events.jsonl')
+                break
+            retryable, skip = [], []
+            for fe in failed:
+                key = f'{fe[0][0]}:{fe[0][1]}'
+                sig = failure_signature(fe[1])
+                # sig_log already holds the current failure; a second occurrence of the
+                # same signature means the defect repeated -> deterministic, stop paying.
+                if args.retry_policy == 'always' or sum(1 for s in sig_log.get(key, []) if s == sig) < 2:
+                    retryable.append(fe)
+                else:
+                    skip.append(fe)
+            if skip:
+                det_path = note_deterministic([(f'{fe[0][0]}:{fe[0][1]}', failure_signature(fe[1])) for fe in skip])
+                for fe in skip:
+                    cls, loc = failure_signature(fe[1])
+                    print(f'  {fe[0][0]}:{fe[0][1]}: defect repeated ({cls} @ {loc}); '
+                          f'retry skipped — captured in {det_path}')
+            if not retryable:
+                failed = skip
+                break
+            print(f'retry {attempt + 1}: {len(retryable)} ayah(s) alone at temperature {args.retry_temperature}'
+                  + (f' ({len(skip)} deterministic failure(s) skipped)' if skip else ''))
+            retry_work = retryable
             retry_number = attempt + 1
             failed = [item for group in executor.map(
-                lambda fe: settle([fe[0]], 0.3, fe[1],
+                lambda fe: settle([fe[0]], args.retry_temperature, retry_hint(fe[1]),
                                   args.long_model if fe[0] in long_set else args.model,
-                                  'long' if fe[0] in long_set else 'main', retry_number), retry_work) for item in group]
+                                  'long' if fe[0] in long_set else 'main', retry_number,
+                                  # long-ayah retries keep --long-reasoning; regular retries
+                                  # honour --retry-reasoning (default off = current behaviour)
+                                  args.retry_reasoning if fe[0] not in long_set else None),
+                retry_work) for item in group]
+            failed += skip
 
     def refine(ay):
         s, a = ay
@@ -680,7 +883,7 @@ def main():
         old_chunks = data['chunks']
         old_reasons, _ = assess(old_chunks, args.coarse_mean, args.review_chunk_words)
         try:
-            reply, attempt_id, attempt_file = run_request([ay], 0.3,
+            reply, attempt_id, attempt_file = run_request([ay], args.retry_temperature,
                                 coarse_hint(old_chunks, old_reasons, args.review_chunk_words),
                                 args.long_model if ay in long_set else args.model,
                                 'long' if ay in long_set else 'main')

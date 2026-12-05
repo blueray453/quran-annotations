@@ -87,6 +87,11 @@ def open_doc(path, lang):
 
 def save(path, doc):
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    # Ayah keys are always written in ascending numeric order. run_llm.py finishes ayahs in
+    # pilot processing order (anchor bands first), so the in-memory dict ends up out of
+    # order; sorting here also normalises annotation files written by earlier runs.
+    if isinstance(doc.get('ayahs'), dict):
+        doc['ayahs'] = {k: doc['ayahs'][k] for k in sorted(doc['ayahs'], key=lambda x: int(x))}
     with open(path, 'w', encoding='utf-8') as fh:
         json.dump(doc, fh, ensure_ascii=False, indent=2)
 

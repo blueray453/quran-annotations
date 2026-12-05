@@ -27,7 +27,11 @@ wording in the supplied reference translations.
 
 For each chunk, return the inclusive source-word positions as `words: [start, end]`
 (use `[n]` for a one-word chunk), then provide the English fragment in `en` and Bangla
-fragment in `bn`. The numbered words in the input are authoritative. Do not copy, rewrite,
+fragment in `bn`. The numbered words in the input are authoritative. `[start, end]` always
+includes every word between start and end; never emit a span that skips over a word to reach
+a later one, and never re-emit a word that an earlier chunk already covered. The chunks must
+tile the ayah exactly once, strictly left to right: chunk k+1 must start at the word
+immediately after chunk k ends. Do not copy, rewrite,
 normalize, or reproduce the Arabic text: the pipeline reconstructs exact Arabic from the
 source by these positions. Decide all boundaries from Arabic grammar and local meaning. Do not merge words merely to
 make a translation fragment more fluent, and do not split a grammatical unit just to reach a

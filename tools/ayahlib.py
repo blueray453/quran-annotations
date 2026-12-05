@@ -166,6 +166,26 @@ def _has(rng, text):
     return any(any(lo <= ch <= hi for lo, hi in rng) for ch in text)
 
 
+# Typographic marks that models keep emitting (” “ ’ ‘ – — … …, no-break and
+# zero-width characters). Stored annotation text must be plain; these are
+# normalised at ingest so every downstream artifact (raw, merges, build, qa)
+# stays clean. Bangla-specific punctuation (। ঁ etc.) is untouched.
+_PLAIN_MAP = {ord(c): r for c, r in (
+    ('\u2018', "'"), ('\u2019', "'"), ('\u201a', ','), ('\u201b', "'"),
+    ('\u201c', '"'), ('\u201d', '"'), ('\u201e', '"'), ('\u201f', '"'),
+    ('\u2032', "'"), ('\u2033', '"'),
+    ('\u2012', '-'), ('\u2013', '-'), ('\u2014', '-'), ('\u2015', '-'),
+    ('\u2026', '...'),
+    ('\u00a0', ' '), ('\u2007', ' '), ('\u202f', ' '),
+    ('\u200b', ''), ('\u200c', ''), ('\u200d', ''), ('\ufeff', ''),
+)}
+
+
+def plain_text(s):
+    """Replace typographic quotes/dashes/ellipsis and invisible marks with plain ASCII."""
+    return s.translate(_PLAIN_MAP) if isinstance(s, str) else s
+
+
 BENGALI = [('\u0980', '\u09FF')]
 ARABIC = [('\u0600', '\u06FF'), ('\u0750', '\u077F'), ('\u08A0', '\u08FF'),
           ('\uFB50', '\uFDFF'), ('\uFE70', '\uFEFF')]
@@ -316,7 +336,7 @@ def normalise(chunks, n_words, need_bn=True, max_phrase_words=MAX_PHRASE_WORDS, 
         if w[0] != expect:
             errs.append(f'chunk {ci + 1}: starts at word {w[0]}, expected {expect} (gap/overlap/reordering)')
         expect = w[-1] + 1
-        en, bn = chunk.get('en'), chunk.get('bn')
+        en, bn = plain_text(chunk.get('en')), plain_text(chunk.get('bn'))
         if not isinstance(en, str) or not en.strip():
             errs.append(f'chunk {ci + 1}: empty en')
         elif _has(ARABIC, en) or _has(BENGALI, en):
@@ -337,10 +357,36 @@ def normalise(chunks, n_words, need_bn=True, max_phrase_words=MAX_PHRASE_WORDS, 
     return errs, out
 
 
+def repair_json_text(t):
+    """Conservative repairs for known LLM JSON slips; applied ONLY when a strict parse of the
+    first object fails. (1) An unquoted scalar string value after a key — seen live in
+    luna_schema_smoke 67:12: `"en": unseen,` -> `"en": "unseen",`; (2) trailing commas before
+    } or ]. Numbers, true/false/null and already-quoted values are never touched. If the
+    repaired text still fails to parse, the original JSONDecodeError is what the caller sees."""
+    not_scalar = re.compile(r'^(true|false|null|[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)$')
+
+    def _quote(m):
+        key, sep, val, tail = m.group(1), m.group(2), m.group(3).strip(), m.group(4)
+        if not_scalar.match(val) or val.startswith('"'):
+            return m.group(0)
+        return f'{key}{sep}"{val}"{tail}'
+
+    t = re.sub(r'("[A-Za-z0-9_:-]+")(\s*:\s*)([^"\{\[\]\d\-tfn\s][^"\{\[\]\n]*?)(\s*([,\}\]]))',
+               _quote, t)
+    return re.sub(r',\s*([}\]])', r'\1', t)
+
+
+last_parse_used_repair = False
+
+
 def parse_json_object(text, keys=None):
     """First/last top-level JSON object in a reply. Tolerates fences, text around it and several objects in a
     row ("Extra data"): the last object containing all of `keys` wins. A truncated or broken object still
-    raises the original JSONDecodeError (so retry hints can mention it)."""
+    raises the original JSONDecodeError (so retry hints can mention it). If the first object fails a strict
+    parse, one conservative repair pass (repair_json_text) is attempted first; when it succeeds,
+    `last_parse_used_repair` is True afterwards so callers can log the repair."""
+    global last_parse_used_repair
+    last_parse_used_repair = False
     t = re.sub(r'^```(?:json)?\s*|\s*```$', '', text.strip())
     dec, objs, i = json.JSONDecoder(), [], 0
     while True:
@@ -349,10 +395,15 @@ def parse_json_object(text, keys=None):
             break
         try:
             obj, end = dec.raw_decode(t, i)
-        except json.JSONDecodeError:
-            if not objs:
-                raise
-            break
+        except json.JSONDecodeError as first_err:
+            if objs:
+                break
+            try:
+                obj, end = dec.raw_decode(repair_json_text(t[i:]), 0)
+            except json.JSONDecodeError:
+                raise first_err from None
+            end += i
+            last_parse_used_repair = True
         if isinstance(obj, dict):
             objs.append(obj)
         i = end
