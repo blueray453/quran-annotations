@@ -2,7 +2,7 @@
 """Annotate Quran ayahs with Arabic chunks + English + Bangla. One file, stdlib only.
 
     export OPENROUTER_API_KEY=sk-or-...
-    python3 annotate.py --tag haiku_smoke --pilot runs/haiku_smoke/pilot.txt
+    python3 annotate.py --tag gpt6_luna_smoke --pilot runs/gpt6_luna_smoke/pilot.txt
     python3 annotate.py --tag mulk --surah 67          # or --ayahs "2:255,2:282-286", or --all
 
 How it works, per ayah that has no runs/<tag>/raw/SSS-AAA.json yet:
@@ -16,10 +16,13 @@ Finished ayahs are merged into runs/<tag>/annotations/ (English) and .../bn/ (Ba
 """
 import argparse
 import concurrent.futures as cf
+import datetime
+import hashlib
 import json
 import os
 import re
 import sys
+import subprocess
 import threading
 import time
 import urllib.error
@@ -27,6 +30,8 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 API = 'https://openrouter.ai/api/v1/chat/completions'
+DEFAULT_MODEL = 'openai/gpt-6-luna'
+CONVENTIONS_VERSION = '4.3'
 
 # ------------------------------------------------------------------ sources
 
@@ -293,10 +298,14 @@ def merge(run, raw_dir, model):
             s, a = map(int, raw['key'].split(':'))
             by_surah.setdefault(s, {})[a] = raw['chunks']
     for s, ayahs in by_surah.items():
+        models = sorted({load_json(os.path.join(raw_dir, f'{s:03d}-{a:03d}.json')).get('model', model)
+                         for a in ayahs})
+        model_label = models[0] if len(models) == 1 else 'mixed: ' + ', '.join(models)
         for lang, field, note in (('en', 'en', 'Flat Arabic chunks with English, merged by annotate.py.'),
                                   ('bn', 'bn', 'Bangla overlay; chunk spans mirror the English file.')):
-            doc = {'schema_version': '2.0', 'conventions_version': '4.0', 'surah': s, 'language': lang,
-                   'provenance': {'generator': 'llm-annotation', 'model': model, 'note': note},
+            doc = {'schema_version': '2.0', 'conventions_version': CONVENTIONS_VERSION, 'surah': s, 'language': lang,
+                   'provenance': {'generator': 'llm-annotation', 'model': model_label,
+                                  'conventions_version': CONVENTIONS_VERSION, 'note': note},
                    'ayahs': {str(a): {'status': 'auto',
                                       'chunks': [{'words': c['words'], field: c[field]} for c in chunks]}
                              for a, chunks in sorted(ayahs.items())}}
@@ -315,20 +324,12 @@ def main():
     ap.add_argument('--surah', type=int, action='append')
     ap.add_argument('--all', action='store_true', help='the whole Quran (114 surahs)')
     ap.add_argument('--ayahs', help='e.g. "2:255,2:282-284"')
-    ap.add_argument('--model', default=os.environ.get('MODEL', 'anthropic/claude-haiku-5.5'))
+    ap.add_argument('--model', default=os.environ.get('MODEL', DEFAULT_MODEL),
+                    help=f'OpenRouter model (default: {DEFAULT_MODEL})')
     ap.add_argument('--workers', type=int, default=2)
     ap.add_argument('--retries', type=int, default=2, help='automatic retries per ayah before stopping')
     ap.add_argument('--retry-thinking', default='low', help='thinking for retries: off|low|medium|high')
     args = ap.parse_args()
-    if not os.environ.get('OPENROUTER_API_KEY'):
-        sys.exit('set OPENROUTER_API_KEY first')
-
-    src = Src()
-    spec = open(args.pilot, encoding='utf-8').read().splitlines() if args.pilot else []
-    spec += [str(s) for s in (range(1, 115) if args.all else (args.surah or []))] + (args.ayahs.split(',') if args.ayahs else [])
-    items = parse_spec(spec, src)
-    if not items:
-        sys.exit('nothing to do: give --pilot / --surah / --ayahs / --all')
 
     run = os.path.join(ROOT, 'runs', args.tag)
     raw_dir, fail_dir = os.path.join(run, 'raw'), os.path.join(run, 'failures')
@@ -338,20 +339,87 @@ def main():
     if os.path.exists(stopped_md):
         os.remove(stopped_md)
 
-    def raw_path(s, a):
-        return os.path.join(raw_dir, f'{s:03d}-{a:03d}.json')
+    started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
-    todo = [ay for ay in items if not os.path.exists(raw_path(*ay))]
+    def write_json_atomic(path, value):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            json.dump(value, fh, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
+
+    # Run the read-only source audit before Src() loads any source into memory. If a source
+    # file is missing, malformed, or has an unexpected coverage defect, the audit report is
+    # still written and generation is blocked cleanly.
+    from source_audit import audit_sources, print_report as print_source_report
+    source_report = audit_sources(ROOT)
+    print_source_report(source_report)
+    write_json_atomic(os.path.join(run, 'source_audit.json'), source_report)
+    if source_report['summary']['failures']:
+        detail = '\n'.join(f"- {line['message']}" for line in source_report['lines'] if line['level'] == 'FAIL')
+        with open(stopped_md, 'w', encoding='utf-8') as fh:
+            fh.write(f'# STOPPED: {args.tag}\n\nSource preflight failed. No model requests were made.\n\n{detail}\n')
+        write_json_atomic(os.path.join(run, 'run_status.json'), {
+            'tag': args.tag, 'status': 'source_check_failed', 'model': args.model,
+            'conventions_version': CONVENTIONS_VERSION,
+            'selection_request': {'pilot': args.pilot, 'surahs': args.surah, 'all': args.all, 'ayahs': args.ayahs},
+            'selected_ayah_count': None, 'completed_ayah_count': None,
+            'started_at': started_at,
+            'finished_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            'source_audit': 'source_audit.json',
+        })
+        sys.exit(f'STOPPED: source preflight failed; see runs/{args.tag}/source_audit.json')
+
+    # Safe to load the now-audited sources and resolve the requested ayahs.
+    src = Src()
+    spec = open(args.pilot, encoding='utf-8').read().splitlines() if args.pilot else []
+    spec += [str(s) for s in (range(1, 115) if args.all else (args.surah or []))] + (args.ayahs.split(',') if args.ayahs else [])
+    items = parse_spec(spec, src)
+    if not items:
+        sys.exit('nothing to do: give --pilot / --surah / --ayahs / --all')
+
+    def write_status(status, **extra):
+        payload = {
+            'tag': args.tag,
+            'status': status,
+            'model': args.model,
+            'conventions_version': CONVENTIONS_VERSION,
+            'selected_ayahs': [f'{s}:{a}' for s, a in items],
+            'selected_ayah_count': len(items),
+            'completed_ayah_count': sum(os.path.isfile(os.path.join(raw_dir, f'{s:03d}-{a:03d}.json')) for s, a in items),
+            'workers': args.workers,
+            'retries_per_ayah': args.retries,
+            'started_at': started_at,
+            'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        }
+        if 'finished_at' in extra:
+            payload['finished_at'] = extra.pop('finished_at')
+        payload.update(extra)
+        write_json_atomic(os.path.join(run, 'run_status.json'), payload)
+
+    write_status('running', source_audit='source_audit.json')
+
+    if not os.environ.get('OPENROUTER_API_KEY'):
+        write_status('blocked_missing_api_key', finished_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                     source_audit='source_audit.json')
+        sys.exit('set OPENROUTER_API_KEY first; source preflight passed and was saved to the run directory')
+
+    todo = [ay for ay in items if not os.path.exists(os.path.join(raw_dir, f'{ay[0]:03d}-{ay[1]:03d}.json'))]
     print(f'{len(items)} ayahs selected, {len(items) - len(todo)} already done, {len(todo)} to run '
           f'(model {args.model})')
 
     system = open(os.path.join(ROOT, 'CONVENTIONS.md'), encoding='utf-8').read()
     doc = open(os.path.join(ROOT, 'prompts/annotate_ayah_combined.md'), encoding='utf-8').read()
-    template = re.search(r'## Prompt template\s+```\n(.*?)\n```', doc, re.S).group(1)
+    template_match = re.search(r'## Prompt template\s+```\n(.*?)\n```', doc, re.S)
+    if not template_match:
+        write_status('blocked_prompt_template_missing', finished_at=datetime.datetime.now(datetime.timezone.utc).isoformat())
+        sys.exit('could not find the prompt template in prompts/annotate_ayah_combined.md')
+    template = template_match.group(1)
+    system_sha256 = hashlib.sha256(system.encode('utf-8')).hexdigest()
 
     stop, lock = threading.Event(), threading.Lock()
     errors = []
-    totals = {'cost': 0.0, 'calls': 0, 'done': 0}
+    totals = {'cost': 0.0, 'calls': 0, 'done': 0, 'prompt_tokens': 0, 'completion_tokens': 0}
 
     def annotate(ay):
         if stop.is_set():
@@ -361,11 +429,12 @@ def main():
         attempts, hint = [], None
         for attempt in range(1, args.retries + 2):
             prompt = build_prompt(template, src, s, a, hint)
+            temperature = 0.0 if attempt == 1 else 0.3
+            max_tokens = max(4000, min(32000, 60 * n + 2000))
+            reasoning = 'off' if attempt == 1 else args.retry_thinking
             text, usage, reason, chunks = None, {}, None, None
             try:
-                text, usage = call_model(args.model, system, prompt, 0.0 if attempt == 1 else 0.3,
-                                         max(4000, min(32000, 60 * n + 2000)),
-                                         'off' if attempt == 1 else args.retry_thinking)
+                text, usage = call_model(args.model, system, prompt, temperature, max_tokens, reasoning)
                 model_chunks = parse_reply(text, key)
                 errs, chunks = validate(model_chunks, n)
                 if errs:
@@ -377,8 +446,21 @@ def main():
             with lock:
                 totals['calls'] += 1
                 totals['cost'] += usage.get('cost') or 0
-            attempts.append({'attempt': attempt, 'reason': reason, 'user_prompt': prompt,
-                             'raw_model_text': text, 'usage': usage})
+                totals['prompt_tokens'] += usage.get('prompt_tokens') or 0
+                totals['completion_tokens'] += usage.get('completion_tokens') or 0
+            attempts.append({
+                'attempt': attempt,
+                'model': args.model,
+                'temperature': temperature,
+                'max_tokens': max_tokens,
+                'reasoning': reasoning,
+                'system_prompt_sha256': system_sha256,
+                'system_prompt': system,
+                'user_prompt': prompt,
+                'reason': reason,
+                'raw_model_text': text,
+                'usage': usage,
+            })
             if not reason:
                 break
         if reason:
@@ -392,15 +474,41 @@ def main():
                 errors.append((key, f'Failed {len(attempts)} times.{detail}', os.path.relpath(path, ROOT)))
                 print(f'  {key}: FAILED after {len(attempts)} attempts')
             return
-        if len(attempts) > 1:  # worth knowing: the model needed help
+        if len(attempts) > 1:
             with lock, open(os.path.join(run, 'retries.jsonl'), 'a', encoding='utf-8') as fh:
-                fh.write(json.dumps({'ayah': key, 'attempts': len(attempts),
-                                     'first_error': attempts[0]['reason']}, ensure_ascii=False) + '\n')
-        tmp = raw_path(s, a) + '.tmp'
-        with open(tmp, 'w', encoding='utf-8') as fh:  # a raw file exists only for a fully valid ayah
-            json.dump({'key': key, 'model': args.model, 'chunks': chunks, 'raw_model_text': text},
-                      fh, ensure_ascii=False, indent=2)
-        os.replace(tmp, raw_path(s, a))
+                fh.write(json.dumps({
+                    'ayah': key,
+                    'model': args.model,
+                    'attempts': len(attempts),
+                    'first_error': attempts[0]['reason'],
+                    'resolved': True,
+                    'final_attempt': attempts[-1]['attempt'],
+                }, ensure_ascii=False) + '\n')
+        source_words = [
+            {'position': w, 'arabic': ar, 'en_wbw': ge, 'bn_wbw': gb}
+            for w, ar, ge, gb in src.words(s, a)
+        ]
+        raw_record = {
+            'key': key,
+            'model': args.model,
+            'conventions_version': CONVENTIONS_VERSION,
+            'schema_version': '2.0',
+            'chunks': chunks,
+            'source': {
+                'source_words': source_words,
+                'en_reference': src.tr_en.get(key),
+                'bn_reference': src.tr_bn.get(key),
+                'source_path': 'sources/text/indopak.json',
+            },
+            'attempt_count': len(attempts),
+            'attempts': attempts,
+            'raw_model_text': text,
+            'completed_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        }
+        tmp = os.path.join(raw_dir, f'{s:03d}-{a:03d}.json') + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            json.dump(raw_record, fh, ensure_ascii=False, indent=2)
+        os.replace(tmp, os.path.join(raw_dir, f'{s:03d}-{a:03d}.json'))
         with lock:
             totals['done'] += 1
             note = f' (after {len(attempts) - 1} retr{"y" if len(attempts) == 2 else "ies"})' if len(attempts) > 1 else ''
@@ -409,22 +517,58 @@ def main():
     with cf.ThreadPoolExecutor(max_workers=args.workers) as ex:
         list(ex.map(annotate, todo))
 
-    merge(run, raw_dir, args.model)  # also after a stop, so partial work is usable
-    print(f'\nthis run: {totals["done"]} ayahs, {totals["calls"]} calls, ${totals["cost"]:.4f}')
+    # Merge only validated ayahs. A stopped run remains explicitly marked incomplete and exits 1.
+    merge(run, raw_dir, args.model)
+    completed = sum(os.path.isfile(os.path.join(raw_dir, f'{s:03d}-{a:03d}.json')) for s, a in items)
+    print(f'\nthis run: {totals["done"]} newly completed ayahs, {totals["calls"]} calls, '
+          f'${totals["cost"]:.4f}; {completed}/{len(items)} selected ayahs are saved')
+
+    qa_path = os.path.join(run, 'qa_report.json')
+    qa_cmd = [sys.executable, os.path.join(ROOT, 'qa.py'), '--annotations-dir',
+              os.path.join(run, 'annotations'), '--no-baseline', '--report', qa_path]
+    qa_result = subprocess.run(qa_cmd, cwd=ROOT, text=True, capture_output=True)
+    if qa_result.stdout:
+        print('\n' + qa_result.stdout)
+    if qa_result.stderr:
+        print(qa_result.stderr, file=sys.stderr)
+
     if errors:
-        done = sum(os.path.exists(raw_path(*ay)) for ay in items)
+        detail = ''.join(f'\n\n## {key}\n\n{reason}\n\nFull prompts and replies: `{path}`\n'
+                         for key, reason, path in errors)
         with open(stopped_md, 'w', encoding='utf-8') as fh:
-            fh.write(f'# STOPPED: {args.tag}\n\nFinished {done}/{len(items)} ayahs. '
-                     f'Nothing after the failure was started.\n\n')
-            for key, reason, path in errors:
-                fh.write(f'## {key}\n\n{reason}\n\nFull prompts and replies: `{path}`\n\n')
-            fh.write('## To continue\n\nFix the cause, then run the exact same command again. '
-                     'Finished ayahs are skipped.\n')
+            fh.write(f'# STOPPED: {args.tag}\n\nFinished {completed}/{len(items)} selected ayahs. '
+                     'No new ayah calls were started after the stop signal was observed; requests already '
+                     'in flight may have completed. The run is incomplete and must not be treated as a '
+                     'successful generation.\n\n' + detail +
+                     '\n## To continue\n\nFix the cause, then run the exact same command again. '
+                     'Successfully validated ayahs are skipped.\n')
+        write_status('stopped', finished_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                     failed_ayahs=[key for key, _, _ in errors], qa_exit_code=qa_result.returncode,
+                     qa_report='qa_report.json', source_audit='source_audit.json',
+                     calls=totals['calls'], cost_usd=round(totals['cost'], 6),
+                     prompt_tokens=totals['prompt_tokens'], completion_tokens=totals['completion_tokens'])
         print(f'\nSTOPPED. Details: runs/{args.tag}/STOPPED.md')
         for key, reason, path in errors:
             print(f'\n[{key}] {reason}\n  file: {path}')
         sys.exit(1)
-    print(f'ALL DONE: {len(items)}/{len(items)} ayahs -> runs/{args.tag}/annotations/')
+
+    if qa_result.returncode != 0:
+        with open(stopped_md, 'w', encoding='utf-8') as fh:
+            fh.write(f'# STOPPED: {args.tag}\n\nAll selected ayahs were generated, but post-generation QA failed. '
+                     'Do not publish or build this run until every FAIL is resolved.\n\n'
+                     f'QA report: `{os.path.relpath(qa_path, ROOT)}`\n')
+        write_status('qa_failed', finished_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                     qa_report='qa_report.json', source_audit='source_audit.json',
+                     calls=totals['calls'], cost_usd=round(totals['cost'], 6),
+                     prompt_tokens=totals['prompt_tokens'], completion_tokens=totals['completion_tokens'])
+        sys.exit(f'QA FAILED. See runs/{args.tag}/qa_report.json')
+
+    status = 'complete_with_warnings' if json.load(open(qa_path, encoding='utf-8'))['summary']['warnings'] else 'complete'
+    write_status(status, finished_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                 qa_exit_code=0, qa_report='qa_report.json', source_audit='source_audit.json',
+                 calls=totals['calls'], cost_usd=round(totals['cost'], 6),
+                 prompt_tokens=totals['prompt_tokens'], completion_tokens=totals['completion_tokens'])
+    print(f'ALL {len(items)} SELECTED AYAHS COMPLETE; QA passed (status: {status}).')
 
 
 if __name__ == '__main__':

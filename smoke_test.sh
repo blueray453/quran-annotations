@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Live smoke test: pick a sample of ayahs, annotate them, check the result.
-# Stops at the first error and writes runs/$TAG/STOPPED.md. Re-run the same command to resume.
+# Live smoke test: annotate a repeatable sample, then run structural and review QA.
+# If an ayah fails validation after retries, annotate.py stops, records the failure, and exits 1.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-MODEL="${MODEL:-anthropic/claude-haiku-5.5}"
-TAG="${TAG:-haiku_smoke}"
+MODEL="${MODEL:-openai/gpt-6-luna}"
+TAG="${TAG:-gpt6_luna_smoke}"
 SEED="${SEED:-2026}"
 : "${OPENROUTER_API_KEY:?export OPENROUTER_API_KEY=sk-or-... first}"
 
 mkdir -p "runs/$TAG"
-# 1. sample (made once; kept on resume so the same ayahs are used)
+# Make the sample once and retain it on resume so the same ayahs are used.
 if [[ ! -f "runs/$TAG/pilot.txt" ]]; then
   python3 tools/sample_ayahs.py \
     --include '67,2:255,2:282,2:286,4:176,5:106-107' \
@@ -18,9 +18,12 @@ if [[ ! -f "runs/$TAG/pilot.txt" ]]; then
     --seed "$SEED" --out "runs/$TAG/pilot.txt"
 fi
 
-# 2. annotate (resumes automatically; exits 1 and writes STOPPED.md on first error)
+# One simple generation path. The runner does source preflight and post-generation QA itself.
 python3 annotate.py --tag "$TAG" --model "$MODEL" --pilot "runs/$TAG/pilot.txt" --workers 2
 
-# 3. check
-python3 qa.py --annotations-dir "runs/$TAG/annotations" --no-baseline
-echo "SMOKE TEST PASSED -> runs/$TAG/annotations/"
+# Write a non-blocking manual review-candidate report.
+python3 tools/review_flags.py \
+  --annotations-dir "runs/$TAG/annotations" \
+  --out "runs/$TAG/review_flags.md" > /dev/null
+
+echo "LIVE SMOKE TEST PASSED -> runs/$TAG/annotations/"

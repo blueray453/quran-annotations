@@ -250,7 +250,39 @@ def main():
     ap.add_argument('--out-dir', default=os.path.join(ROOT, 'data'), help='generated data output directory')
     ap.add_argument('--reciter', default=os.path.join(ROOT, 'sources/audio/ar.alafasy.json'))
     ap.add_argument('--no-audio', action='store_true')
+    ap.add_argument('--source-audit-report', help='reuse the source_audit section of a fresh qa.py JSON report')
     args = ap.parse_args()
+
+    # If annotations come from a managed run directory, refuse to build consumer-facing data
+    # from a stopped, blocked, or QA-failed run. The bundled annotations/ sample has no run
+    # status file and remains buildable for offline checks.
+    annotation_dir = os.path.abspath(args.annotations_dir)
+    run_status_path = os.path.join(os.path.dirname(annotation_dir), 'run_status.json')
+    if os.path.isfile(run_status_path):
+        run_status = load_json(run_status_path)
+        status = run_status.get('status')
+        expected = run_status.get('selected_ayah_count')
+        completed = run_status.get('completed_ayah_count')
+        qa_exit_code = run_status.get('qa_exit_code')
+        if (status not in ('complete', 'complete_with_warnings') or qa_exit_code not in (None, 0) or (
+                expected is not None and completed != expected)):
+            ap.error(f"refusing to build from run status {status!r} ({completed}/{expected} selected ayahs complete); "
+                     f"resolve the run and rerun QA first: {run_status_path}")
+
+    # Build consumes the pinned sources too. Audit them before loading or joining any data.
+    # An immediately generated qa.py report may be supplied to avoid repeating the same scan
+    # during an offline smoke test; otherwise build performs its own fresh audit.
+    from source_audit import audit_sources, print_report as print_source_report
+    if args.source_audit_report:
+        qa_report = load_json(args.source_audit_report)
+        source_report = qa_report.get('source_audit') if isinstance(qa_report, dict) else None
+        if not isinstance(source_report, dict) or not isinstance(source_report.get('summary'), dict):
+            ap.error('--source-audit-report must be a qa.py JSON report containing source_audit')
+    else:
+        source_report = audit_sources(ROOT)
+    print_source_report(source_report)
+    if source_report['summary']['failures']:
+        ap.error('source audit failed; reader data was not built. Inspect the source report above.')
 
     indopak = load_json(os.path.join(ROOT, 'sources/text/indopak.json'))
     wbw = load_json(os.path.join(ROOT, 'sources/wbw/english-wbw-translation.json'))

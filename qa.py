@@ -1,26 +1,29 @@
 #!/usr/bin/env python3
-"""Validate flat chunk annotations, Bangla overlays, and pinned source integrity.
+"""Validate source integrity, annotation structure, and exact English/Bangla alignment.
 
-Schema 2.0 (`chunks[]`) is the current format. Schema 1.0 (`clauses[].phrases[]`) remains
-readable for legacy annotations. New annotations have no clause-size or clause-boundary QA.
+The source layer is read-only. A complete English annotation must have a Bangla overlay with
+exactly the same ayahs, chunk counts, and Arabic source-word spans. Any such mismatch is FAIL.
 """
 import argparse
 import glob
-import hashlib
 import json
 import os
+import re
 import sys
 from collections import Counter
 
-from annotate import terminology_flags  # noqa: E402  (the rule lives in annotate.py)
+from annotate import terminology_flags
+from source_audit import audit_sources, print_report as print_source_report
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-KNOWN_MISSING_WBW = {('2', '181', '4'), ('8', '6', '5'), ('13', '37', '9')}
-KNOWN_MISSING_WBW_BN = {('2', '181', '4'), ('8', '6', '5'), ('13', '37', '9')}
 STATUS_ENUM = {'auto', 'needs_human', 'reviewed'}
-LEGACY_BASELINE_67 = (333, 213, 86)
-FLAT_BASELINE_67 = (333, 213)
-BASELINE_ON = True
+SUPPORTED_SCHEMA_CONVENTIONS = {
+    ('1.0', '2.2'),
+    ('2.0', '3.0'),
+    ('2.0', '4.0'),  # bundled prototype compatibility
+    ('2.0', '4.3'),  # current convention
+}
+KNOWN_MISSING_WBW = {('2', '181', '4'), ('8', '6', '5'), ('13', '37', '9')}
 
 
 def is_bengali(ch):
@@ -35,41 +38,51 @@ def is_arabic_script(ch):
 
 class Report:
     def __init__(self):
-        self.lines, self.fails, self.warns = [], 0, 0
+        self.lines = []
+        self.fails = 0
+        self.warns = 0
+        self.passes = 0
+        self.source_audit = None
 
-    def ok(self, message): self.lines.append(('PASS', message))
-    def fail(self, message): self.lines.append(('FAIL', message)); self.fails += 1
-    def warn(self, message): self.lines.append(('WARN', message)); self.warns += 1
-    def info(self, message): self.lines.append(('INFO', message))
+    def ok(self, message):
+        self.lines.append({'level': 'PASS', 'message': message})
+        self.passes += 1
+
+    def fail(self, message):
+        self.lines.append({'level': 'FAIL', 'message': message})
+        self.fails += 1
+
+    def warn(self, message):
+        self.lines.append({'level': 'WARN', 'message': message})
+        self.warns += 1
+
+    def info(self, message):
+        self.lines.append({'level': 'INFO', 'message': message})
+
+    def extend_source_report(self, source_report):
+        self.source_audit = source_report
+        for line in source_report['lines']:
+            level, message = line['level'], line['message']
+            self.lines.append({'level': level, 'message': message})
+            if level == 'FAIL':
+                self.fails += 1
+            elif level == 'WARN':
+                self.warns += 1
+            elif level == 'PASS':
+                self.passes += 1
 
     def dump(self):
-        for tag, message in self.lines:
-            print(f'{tag:>4}  {message}')
-        print(f'\nsummary: {self.fails} FAIL, {self.warns} WARN, '
-              f'{sum(1 for tag, _ in self.lines if tag == "PASS")} PASS')
+        for line in self.lines:
+            print(f"{line['level']:>4}  {line['message']}")
+        print(f'\nsummary: {self.fails} FAIL, {self.warns} WARN, {self.passes} PASS')
 
-
-def sha256(path):
-    digest = hashlib.sha256()
-    with open(path, 'rb') as fh:
-        for block in iter(lambda: fh.read(1 << 20), b''):
-            digest.update(block)
-    return digest.hexdigest()
-
-
-def parse_lock(path):
-    """Minimal parser for the exact YAML subset in sources.lock.yaml."""
-    families, current = [], None
-    for line in open(path, encoding='utf-8'):
-        value = line.rstrip('\n')
-        if value.startswith('  - id: '):
-            current = {'id': value[len('  - id: '):], 'files': []}
-            families.append(current)
-        elif value.startswith('      - path: ') and current is not None:
-            current['files'].append({'path': value[len('      - path: '):], 'sha256': None})
-        elif value.startswith('        sha256: ') and current is not None and current['files']:
-            current['files'][-1]['sha256'] = value[len('        sha256: '):]
-    return families
+    def as_dict(self):
+        result = {'status': 'failed' if self.fails else ('passed_with_warnings' if self.warns else 'passed'),
+                  'summary': {'failures': self.fails, 'warnings': self.warns, 'passes': self.passes},
+                  'lines': self.lines}
+        if self.source_audit is not None:
+            result['source_audit'] = self.source_audit
+        return result
 
 
 def load_json(path):
@@ -80,42 +93,32 @@ def load_json(path):
 class Sources:
     def __init__(self):
         self.indopak = load_json(os.path.join(ROOT, 'sources/text/indopak.json'))
-        self.wbw = load_json(os.path.join(ROOT, 'sources/wbw/english-wbw-translation.json'))
+        self.wbw_en = load_json(os.path.join(ROOT, 'sources/wbw/english-wbw-translation.json'))
         self.wbw_bn = load_json(os.path.join(ROOT, 'sources/wbw/bangla-wbw-translation.json'))
-        self.translation_bn = None
+        self.translation_en, self.translation_bn = {}, {}
         for path in sorted(glob.glob(os.path.join(ROOT, 'sources/translation', '*.json'))):
             name = os.path.basename(path)
-            if 'bn-' in name or '-bn-' in name:
-                data = load_json(path)
-                self.translation_bn = {k: (v.get('t') if isinstance(v, dict) else v) for k, v in data.items()}
-                break
-        self.audio = {}
-        audio_path = os.path.join(ROOT, 'sources/audio/ar.alafasy.json')
-        if os.path.exists(audio_path):
-            self.audio = load_json(audio_path)
-        self.maxkey, self.ayahs_of, self.chunk_ends = {}, {}, {}
+            data = {k: (v.get('t') if isinstance(v, dict) else v) for k, v in load_json(path).items()}
+            target = self.translation_bn if ('bn-' in name or '-bn-' in name) else self.translation_en
+            target.update(data)
+        self.audio = load_json(os.path.join(ROOT, 'sources/audio/ar.alafasy.json'))
+        self.maxkey = {}
+        self.ayahs_of = {}
         for key in self.indopak:
-            surah, ayah, word = key.split(':')
-            word = int(word)
-            self.maxkey[(surah, ayah)] = max(self.maxkey.get((surah, ayah), 0), word)
-            self.ayahs_of.setdefault(int(surah), set()).add(int(ayah))
-        chunker_path = os.path.join(ROOT, 'sources/chunker/quranic-treebank-0.4-chunks.tsv')
-        if os.path.exists(chunker_path):
-            with open(chunker_path, encoding='utf-8') as fh:
-                next(fh, None)
-                for line in fh:
-                    cols = line.rstrip('\n').split('\t')
-                    if len(cols) < 9:
-                        continue
-                    surah, ayah, token = int(cols[0]), int(cols[1]), int(cols[2])
-                    if cols[8] == '1':
-                        self.chunk_ends.setdefault((surah, ayah), []).append(token)
+            s, a, w = key.split(':')
+            s_int, a_int, w_int = int(s), int(a), int(w)
+            self.maxkey[(s_int, a_int)] = max(self.maxkey.get((s_int, a_int), 0), w_int)
+            self.ayahs_of.setdefault(s_int, set()).add(a_int)
 
     def n_words(self, surah, ayah):
-        return self.maxkey[(str(surah), str(ayah))] - 1
+        return self.maxkey[(surah, ayah)] - 1
 
     def n_ayahs(self, surah):
         return len(self.ayahs_of[int(surah)])
+
+    def words(self, surah, ayah):
+        return [self.indopak[f'{surah}:{ayah}:{word}']['text']
+                for word in range(1, self.n_words(surah, ayah) + 1)]
 
 
 def iter_chunks(entry):
@@ -124,242 +127,300 @@ def iter_chunks(entry):
     return [phrase for clause in entry.get('clauses', []) for phrase in clause.get('phrases', [])]
 
 
-def validate_span(rep, key, label, words, expected=None):
-    if not isinstance(words, list) or not words or not all(isinstance(w, int) for w in words):
+def validate_span(rep, key, label, words, expected=None, max_word=None):
+    if (not isinstance(words, list) or not words
+            or not all(isinstance(w, int) and not isinstance(w, bool) for w in words)):
         rep.fail(f'{key} {label}: empty/invalid word positions {words!r}')
         return []
     if words != list(range(words[0], words[-1] + 1)):
-        rep.fail(f'{key} {label}: word list is not contiguous: {words}')
+        rep.fail(f'{key} {label}: word list is not contiguous/ascending: {words}')
     if expected is not None and words[0] != expected:
         rep.fail(f'{key} {label}: starts at word {words[0]}, expected {expected} (gap/overlap/reorder)')
+    if max_word is not None and (words[0] < 1 or words[-1] > max_word):
+        rep.fail(f'{key} {label}: span {words[0]}-{words[-1]} is outside source range 1-{max_word}')
     return words
 
 
 def validate_english_doc(rep, surah, doc, src):
     if doc.get('surah') != surah:
         rep.fail(f'surah {surah}: file header says surah={doc.get("surah")}')
-    schema = doc.get('schema_version')
-    convention = doc.get('conventions_version')
-    if (schema, convention) not in {('1.0', '2.2'), ('2.0', '3.0'), ('2.0', '4.0') }:
+    if doc.get('language') not in (None, 'en'):
+        rep.fail(f'surah {surah}: English file language must be "en", got {doc.get("language")!r}')
+    schema, convention = doc.get('schema_version'), doc.get('conventions_version')
+    if (schema, convention) not in SUPPORTED_SCHEMA_CONVENTIONS:
         rep.fail(f'surah {surah}: unsupported schema/conventions versions {schema}/{convention}')
     if not isinstance(doc.get('provenance'), dict):
         rep.fail(f'surah {surah}: provenance block missing')
 
-    annotated = {int(key) for key in doc.get('ayahs', {})}
-    missing = sorted(set(range(1, src.n_ayahs(surah) + 1)) - annotated)
+    ayah_map = doc.get('ayahs')
+    if not isinstance(ayah_map, dict):
+        rep.fail(f'surah {surah}: ayahs must be a JSON object')
+        return
+    try:
+        numeric_keys = [int(key) for key in ayah_map]
+    except (TypeError, ValueError):
+        rep.fail(f'surah {surah}: ayah keys must be numeric strings')
+        return
+    if len(set(numeric_keys)) != len(numeric_keys):
+        rep.fail(f'surah {surah}: duplicate ayah keys after numeric normalization')
+    noncanonical = [key for key in ayah_map if str(int(key)) != key]
+    if noncanonical:
+        rep.fail(f'surah {surah}: ayah keys must use canonical decimal strings; found {noncanonical[:8]}')
+    annotated = set(numeric_keys)
+    invalid_ayahs = sorted(a for a in annotated if (surah, a) not in src.maxkey)
+    for ayah in invalid_ayahs:
+        rep.fail(f'{surah}:{ayah}: annotation has no matching source ayah')
+    expected_source = src.ayahs_of.get(surah, set())
+    missing = sorted(expected_source - annotated)
     if missing:
-        rep.warn(f'surah {surah}: {len(missing)}/{src.n_ayahs(surah)} ayah(s) not annotated yet (e.g. {missing[:8]})')
+        rep.warn(f'surah {surah}: {len(missing)}/{len(expected_source)} source ayah(s) not annotated yet '
+                 f'(e.g. {missing[:8]}); this is a coverage notice, not an alignment failure')
     else:
-        rep.ok(f'surah {surah}: all {src.n_ayahs(surah)} ayahs annotated')
+        rep.ok(f'surah {surah}: all {len(expected_source)} source ayahs annotated')
 
-    total_words = total_chunks = total_clauses = 0
+    total_words = total_chunks = 0
     size_dist = Counter()
     flat = schema == '2.0'
+    provenance = doc.get('provenance') if isinstance(doc.get('provenance'), dict) else {}
+    legacy_prototype = provenance.get('generator') == 'prototype-replay'
     for ayah in sorted(annotated):
+        if (surah, ayah) not in src.maxkey:
+            continue
         key = f'{surah}:{ayah}'
-        entry = doc['ayahs'][str(ayah)]
+        entry = ayah_map.get(str(ayah), {})
+        if not isinstance(entry, dict):
+            rep.fail(f'{key}: annotation ayah entry must be an object')
+            continue
         if entry.get('status') not in STATUS_ENUM:
             rep.fail(f'{key}: bad status {entry.get("status")!r}')
         n = src.n_words(surah, ayah)
         chunks = iter_chunks(entry)
+        if not isinstance(chunks, list) or not chunks:
+            rep.fail(f'{key}: no chunks')
+            continue
         expected = 1
         covered = []
         for ci, chunk in enumerate(chunks, 1):
-            words = validate_span(rep, key, f'chunk {ci}', chunk.get('words'), expected)
+            if not isinstance(chunk, dict):
+                rep.fail(f'{key} chunk {ci}: chunk must be an object')
+                continue
+            words = validate_span(rep, key, f'chunk {ci}', chunk.get('words'), expected, n)
             if words:
                 expected = words[-1] + 1
                 covered.extend(words)
                 size_dist[len(words)] += 1
-            if not isinstance(chunk.get('en'), str) or not chunk['en'].strip():
-                rep.fail(f'{key} chunk {ci}: empty en fragment')
+            en = chunk.get('en')
+            if not isinstance(en, str) or not en.strip():
+                rep.fail(f'{key} chunk {ci}: empty/non-text English fragment')
             else:
-                for issue in terminology_flags(chunk.get('en'), None):
+                if any(is_arabic_script(ch) or is_bengali(ch) for ch in en):
+                    rep.fail(f'{key} chunk {ci}: English fragment contains Arabic/Bengali script')
+                for issue in terminology_flags(en, None):
                     rep.fail(f'{key} chunk {ci}: {issue}')
+                if re.search(r'["“”‘’]', en):
+                    message = f'{key} chunk {ci}: English contains quotation marks; conventions prohibit them'
+                    (rep.warn if legacy_prototype else rep.fail)(message)
             if 'bn' in chunk:
-                rep.fail(f'{key} chunk {ci}: bn slot inside English annotation; Bangla must live in annotations/bn/')
+                rep.fail(f'{key} chunk {ci}: Bangla slot inside English annotation; Bangla must live in annotations/bn/')
         if covered != list(range(1, n + 1)):
-            rep.fail(f'{key}: chunks do not tile words 1..{n} in order (covered {len(covered)} positions)')
+            rep.fail(f'{key}: chunks do not tile source words 1..{n} exactly once in order '
+                     f'(covered {len(covered)} positions)')
         total_words += n
         total_chunks += len(chunks)
-        if not flat:
-            total_clauses += len(entry.get('clauses', []))
-        if not chunks:
-            rep.fail(f'{key}: no chunks')
 
-        segs = src.audio.get(key)
-        if segs:
-            nums = sorted(seg[0] for seg in segs['segments'])
-            if nums != list(range(1, n + 1)):
-                rep.info(f'{key}: recitation has {len(nums) - n} extra segment(s) beyond words 1..{n} (known quirk)')
         missing_gloss = [w for w in range(1, n + 1)
-                         if f'{surah}:{ayah}:{w}' not in src.wbw
+                         if f'{surah}:{ayah}:{w}' not in src.wbw_en
                          and (str(surah), str(ayah), str(w)) not in KNOWN_MISSING_WBW]
         if missing_gloss:
-            rep.fail(f'{key}: English wbw gloss missing for word(s) {missing_gloss} (not in known-missing list)')
+            rep.fail(f'{key}: English WBW source missing unexpected word gloss(es) {missing_gloss}')
 
-        if flat and (surah, ayah) in src.chunk_ends:
-            ends = set(src.chunk_ends[(surah, ayah)])
-            chunk_ends = {c['words'][-1] for c in chunks if c.get('words')}
-            inside = sorted(e for e in ends if e not in chunk_ends and any(
-                c['words'][0] <= e < c['words'][-1] for c in chunks if c.get('words')))
-            rep.info(f'{key}: chunker boundary diagnostic — {len(ends & chunk_ends)}/{len(ends)} '
-                     f'treebank ends coincide with annotation chunk ends; {len(inside)} fall inside an annotation chunk '
-                     '(diagnostic only; not a pass/fail fence)')
-        elif not flat:
-            # Legacy contract only: chunker ends were historically checked against clause ends.
-            clause_ends = {cl['words'][-1] for cl in entry.get('clauses', []) if cl.get('words')}
-            ends = set(src.chunk_ends.get((surah, ayah), []))
-            bad = sorted(ends - clause_ends)
-            if bad:
-                rep.fail(f'{key}: legacy chunker boundary at word(s) {bad} is not a clause end')
+        audio = src.audio.get(key)
+        if audio:
+            audio_positions = sorted({seg[0] for seg in audio.get('segments', [])
+                                      if isinstance(seg, list) and len(seg) == 3 and isinstance(seg[0], int)})
+            missing_audio = sorted(set(range(1, n + 1)) - set(audio_positions))
+            if missing_audio:
+                rep.warn(f'{key}: audio source has no segment for real word(s) {missing_audio}')
 
-    large = {words: count for words, count in size_dist.items() if words > 4}
-    if large:
-        share = sum(large.values()) / max(1, total_chunks)
-        rep.warn(f'surah {surah}: {share:.1%} of chunks exceed 4 words; inspect these rather than splitting mechanically: {large}')
+    if total_chunks:
+        large = {words: count for words, count in size_dist.items() if words > 4}
+        if large:
+            share = sum(large.values()) / total_chunks
+            rep.warn(f'surah {surah}: {share:.1%} of chunks exceed 4 words; inspect them rather than splitting mechanically: {large}')
 
-    provenance = doc.get('provenance', {})
-    if surah == 67 and BASELINE_ON and provenance.get('generator') == 'prototype-replay':
-        if flat:
-            got = (total_words, total_chunks)
-            if got == FLAT_BASELINE_67:
-                rep.ok(f'surah 67 flat prototype replay: {got[0]} words / {got[1]} chunks')
-            else:
-                rep.fail(f'surah 67 flat prototype replay mismatch: {got} != {FLAT_BASELINE_67}')
+    if surah == 67 and provenance.get('generator') == 'prototype-replay' and not flat:
+        rep.warn('surah 67: bundled prototype uses a legacy clause schema; new annotations should use flat chunks[]')
+    if surah == 67 and provenance.get('generator') == 'prototype-replay' and flat:
+        if (total_words, total_chunks) == (333, 213):
+            rep.ok('surah 67 flat prototype replay: 333 words / 213 chunks')
         else:
-            got = (total_words, total_chunks, total_clauses)
-            if got == LEGACY_BASELINE_67:
-                rep.ok(f'surah 67 legacy prototype replay: {got[0]} words / {got[1]} phrases / {got[2]} clauses')
-            else:
-                rep.fail(f'surah 67 legacy prototype replay mismatch: {got} != {LEGACY_BASELINE_67}')
+            rep.fail(f'surah 67 prototype replay count changed: {total_words} words / {total_chunks} chunks (expected 333 / 213)')
 
 
 def validate_bangla_doc(rep, surah, bn_doc, en_doc, src):
+    if en_doc is None:
+        rep.fail(f'bn surah {surah}: overlay exists but no matching English annotation file exists')
+        return
     if bn_doc.get('surah') != surah:
         rep.fail(f'bn surah {surah}: file header says surah={bn_doc.get("surah")}')
     if bn_doc.get('language') != 'bn':
         rep.fail(f'bn surah {surah}: language must be "bn", got {bn_doc.get("language")!r}')
-    schema = bn_doc.get('schema_version')
-    if (schema, bn_doc.get('conventions_version')) not in {('1.0', '2.2'), ('2.0', '3.0'), ('2.0', '4.0')}:
-        rep.fail(f'bn surah {surah}: unsupported schema/conventions version')
+    bn_version = (bn_doc.get('schema_version'), bn_doc.get('conventions_version'))
+    en_version = (en_doc.get('schema_version'), en_doc.get('conventions_version'))
+    if bn_version not in SUPPORTED_SCHEMA_CONVENTIONS:
+        rep.fail(f'bn surah {surah}: unsupported schema/conventions versions {bn_version}')
+    if bn_version != en_version:
+        rep.fail(f'bn surah {surah}: schema/conventions version {bn_version} differs from English {en_version}')
     if not isinstance(bn_doc.get('provenance'), dict):
         rep.fail(f'bn surah {surah}: provenance block missing')
-    if en_doc is None:
-        rep.fail(f'bn surah {surah}: overlay exists but no English annotation to mirror')
-        return
-    en_ayahs = {int(key) for key in en_doc.get('ayahs', {})}
-    bn_ayahs = {int(key) for key in bn_doc.get('ayahs', {})}
-    extra, missing = sorted(bn_ayahs - en_ayahs), sorted(en_ayahs - bn_ayahs)
-    if extra:
-        rep.fail(f'bn surah {surah}: overlay ayahs {extra} are absent from English file')
-    if missing:
-        rep.warn(f'bn surah {surah}: {len(missing)}/{len(en_ayahs)} English ayah(s) have no Bangla overlay (e.g. {missing[:8]})')
 
-    missing_wbw_bn, missing_translation_bn = [], []
-    for ayah in sorted(bn_ayahs & en_ayahs):
+    en_ayahs = en_doc.get('ayahs', {})
+    bn_ayahs = bn_doc.get('ayahs', {})
+    if not isinstance(en_ayahs, dict) or not isinstance(bn_ayahs, dict):
+        rep.fail(f'bn surah {surah}: English and Bangla ayahs must be JSON objects')
+        return
+    try:
+        en_numeric, bn_numeric = [int(k) for k in en_ayahs], [int(k) for k in bn_ayahs]
+    except (TypeError, ValueError):
+        rep.fail(f'bn surah {surah}: ayah keys must be numeric strings')
+        return
+    if len(set(bn_numeric)) != len(bn_numeric):
+        rep.fail(f'bn surah {surah}: duplicate Bangla ayah keys after numeric normalization')
+    bn_noncanonical = [key for key in bn_ayahs if str(int(key)) != key]
+    if bn_noncanonical:
+        rep.fail(f'bn surah {surah}: Bangla ayah keys must use canonical decimal strings; found {bn_noncanonical[:8]}')
+    en_keys, bn_keys = set(en_numeric), set(bn_numeric)
+    en_provenance = en_doc.get('provenance') if isinstance(en_doc.get('provenance'), dict) else {}
+    legacy_prototype = en_provenance.get('generator') == 'prototype-replay'
+    extra, missing = sorted(bn_keys - en_keys), sorted(en_keys - bn_keys)
+    if extra:
+        rep.fail(f'bn surah {surah}: overlay ayahs {extra} are absent from English annotation')
+    if missing:
+        rep.fail(f'bn surah {surah}: Bangla overlay missing English ayah(s) {missing}; this is an alignment failure')
+
+    compared = 0
+    for ayah in sorted(en_keys & bn_keys):
         key = f'{surah}:{ayah}'
-        bn_entry, en_entry = bn_doc['ayahs'][str(ayah)], en_doc['ayahs'][str(ayah)]
+        en_entry, bn_entry = en_ayahs.get(str(ayah), {}), bn_ayahs.get(str(ayah), {})
+        if not isinstance(en_entry, dict) or not isinstance(bn_entry, dict):
+            rep.fail(f'{key}: English/Bangla ayah entry must be an object')
+            continue
         if bn_entry.get('status') not in STATUS_ENUM:
             rep.fail(f'bn {key}: bad status {bn_entry.get("status")!r}')
-        bn_chunks, en_chunks = iter_chunks(bn_entry), iter_chunks(en_entry)
+        en_chunks, bn_chunks = iter_chunks(en_entry), iter_chunks(bn_entry)
         if len(bn_chunks) != len(en_chunks):
-            rep.fail(f'bn {key}: {len(bn_chunks)} chunks vs {len(en_chunks)} in English; re-segmentation is forbidden')
-            continue
-        for i, (bn_chunk, en_chunk) in enumerate(zip(bn_chunks, en_chunks), 1):
+            rep.fail(f'bn {key}: {len(bn_chunks)} chunks vs {len(en_chunks)} in English; chunk boundaries must be identical')
+        for i in range(max(len(en_chunks), len(bn_chunks))):
+            if i >= len(en_chunks) or i >= len(bn_chunks):
+                continue
+            en_chunk, bn_chunk = en_chunks[i], bn_chunks[i]
+            if not isinstance(en_chunk, dict) or not isinstance(bn_chunk, dict):
+                rep.fail(f'bn {key} chunk {i + 1}: chunk must be an object in both overlays')
+                continue
             if bn_chunk.get('words') != en_chunk.get('words'):
-                rep.fail(f'bn {key} chunk {i}: word span differs from English file')
+                rep.fail(f'bn {key} chunk {i + 1}: word span {bn_chunk.get("words")} differs from English {en_chunk.get("words")}')
             if 'en' in bn_chunk:
-                rep.fail(f'bn {key} chunk {i}: en content leaked into Bangla overlay')
+                rep.fail(f'bn {key} chunk {i + 1}: English content leaked into Bangla overlay')
             fragment = bn_chunk.get('bn')
             if not isinstance(fragment, str) or not fragment.strip():
-                rep.fail(f'bn {key} chunk {i}: empty Bangla fragment')
+                rep.fail(f'bn {key} chunk {i + 1}: empty/non-text Bangla fragment')
                 continue
             if not any(is_bengali(ch) for ch in fragment):
-                rep.fail(f'bn {key} chunk {i}: no Bengali script in {fragment!r}')
+                rep.fail(f'bn {key} chunk {i + 1}: no Bengali script in {fragment!r}')
             if any(is_arabic_script(ch) for ch in fragment):
-                rep.fail(f'bn {key} chunk {i}: Arabic script in Bangla fragment {fragment!r}')
+                rep.fail(f'bn {key} chunk {i + 1}: Arabic script in Bangla fragment {fragment!r}')
             for issue in terminology_flags('', fragment):
-                rep.fail(f'bn {key} chunk {i}: {issue}')
+                rep.fail(f'bn {key} chunk {i + 1}: {issue}')
             if any(ch.isascii() and ch.isalpha() for ch in fragment):
-                rep.warn(f'bn {key} chunk {i}: ASCII letters in Bangla fragment {fragment!r}')
-        n = src.n_words(surah, ayah)
-        missing_wbw_bn.extend(f'{key}:{w}' for w in range(1, n + 1)
-                              if f'{key}:{w}' not in src.wbw_bn
-                              and (str(surah), str(ayah), str(w)) not in KNOWN_MISSING_WBW_BN)
-        if src.translation_bn is not None and key not in src.translation_bn:
-            missing_translation_bn.append(key)
-    if missing_wbw_bn:
-        rep.fail(f'bn surah {surah}: Bangla wbw gloss missing for {missing_wbw_bn[:8]}')
-    elif bn_ayahs & en_ayahs:
-        rep.ok(f'bn surah {surah}: Bangla wbw coverage complete (known-missing positions excluded)')
-    if missing_translation_bn:
-        rep.warn(f'bn surah {surah}: Bangla reference translation missing for {missing_translation_bn[:8]}')
-    elif src.translation_bn is None:
-        rep.info(f'bn surah {surah}: no Bangla translation source loaded; reference join skipped')
+                rep.fail(f'bn {key} chunk {i + 1}: ASCII letters in Bangla fragment; conventions require Bangla script only: {fragment!r}')
+            if re.search(r'["“”‘’]', fragment):
+                message = f'bn {key} chunk {i + 1}: Bangla contains quotation marks; conventions prohibit them'
+                (rep.warn if legacy_prototype else rep.fail)(message)
+        compared += 1
 
-    if surah == 67 and BASELINE_ON and bn_doc.get('provenance', {}).get('generator') == 'prototype-replay' and not missing:
-        en_flat = en_doc.get('schema_version') == '2.0'
-        if en_flat:
-            got = (sum(src.n_words(surah, a) for a in bn_ayahs), sum(len(iter_chunks(bn_doc['ayahs'][str(a)])) for a in bn_ayahs))
-            if got != FLAT_BASELINE_67:
-                rep.fail(f'bn surah 67 flat prototype overlay mismatch: {got} != {FLAT_BASELINE_67}')
-            else:
-                rep.ok(f'bn surah 67 flat overlay mirrors {got[0]} words / {got[1]} chunks')
+    if compared:
+        rep.ok(f'bn surah {surah}: checked {compared} paired ayah(s) for exact chunk-span identity')
+
+    # Source gaps are reported centrally by source_audit.py. The per-file check still reports
+    # unexpected missing glosses if this annotation uses an unlisted source position.
+    for ayah in sorted(en_keys & bn_keys):
+        n = src.n_words(surah, ayah)
+        missing = [w for w in range(1, n + 1)
+                   if f'{surah}:{ayah}:{w}' not in src.wbw_bn
+                   and (str(surah), str(ayah), str(w)) not in KNOWN_MISSING_WBW]
+        if missing:
+            rep.fail(f'bn {surah}:{ayah}: Bangla WBW source missing unexpected word gloss(es) {missing}')
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--surah', type=int, action='append', help='only these surahs (repeatable)')
     parser.add_argument('--annotations-dir', default=os.path.join(ROOT, 'annotations'))
-    parser.add_argument('--no-baseline', action='store_true', help='skip prototype baseline replay checks')
+    parser.add_argument('--no-baseline', action='store_true', help='reserved for compatibility; no fixed baseline is required')
+    parser.add_argument('--sources-only', action='store_true', help='validate pinned source files without reading annotations')
+    parser.add_argument('--report', help='write the complete QA report as JSON')
     args = parser.parse_args()
-    global BASELINE_ON
-    BASELINE_ON = not args.no_baseline
-    annotation_dir = os.path.abspath(args.annotations_dir)
-    report = Report()
 
-    lock_path = os.path.join(ROOT, 'sources.lock.yaml')
-    if not os.path.exists(lock_path):
-        report.fail('sources.lock.yaml missing')
-    else:
-        bad = []
-        families = parse_lock(lock_path)
-        for family in families:
-            for item in family['files']:
-                path = os.path.join(ROOT, item['path'])
-                if not os.path.exists(path):
-                    bad.append(f'{item["path"]} (missing)')
-                elif sha256(path) != item['sha256']:
-                    bad.append(f'{item["path"]} (hash mismatch)')
-        if bad:
-            report.fail(f'source integrity: {len(bad)} pinned file(s) deviate: {bad[:5]}')
-        else:
-            report.ok(f'source integrity: all {sum(len(f["files"]) for f in families)} pinned files match sha256')
+    rep = Report()
+    source_report = audit_sources(ROOT)
+    rep.extend_source_report(source_report)
+    if not args.sources_only:
+        src = Sources()
+        annotation_dir = os.path.abspath(args.annotations_dir)
+        en_paths = sorted(glob.glob(os.path.join(annotation_dir, 'surah-*.json')))
+        if args.surah:
+            en_paths = [p for p in en_paths if int(os.path.basename(p)[6:9]) in args.surah]
+        if not en_paths:
+            rep.fail(f'no surah-*.json files found in {annotation_dir}')
 
-    sources = Sources()
-    english_docs = {}
-    files = sorted(glob.glob(os.path.join(annotation_dir, 'surah-*.json')))
-    if not files:
-        report.fail(f'no surah-*.json files found in {annotation_dir}')
-    for path in files:
-        surah = int(os.path.basename(path)[6:9])
-        if args.surah and surah not in args.surah:
-            continue
-        doc = load_json(path)
-        english_docs[surah] = doc
-        validate_english_doc(report, surah, doc, sources)
+        english_docs = {}
+        for path in en_paths:
+            surah = int(os.path.basename(path)[6:9])
+            try:
+                doc = load_json(path)
+            except Exception as exc:
+                rep.fail(f'{path}: cannot parse JSON: {exc}')
+                continue
+            if not isinstance(doc, dict):
+                rep.fail(f'{path}: annotation document root must be a JSON object')
+                continue
+            english_docs[surah] = doc
+            validate_english_doc(rep, surah, doc, src)
 
-    bn_files = sorted(glob.glob(os.path.join(annotation_dir, 'bn', 'surah-*.json')))
-    for path in bn_files:
-        surah = int(os.path.basename(path)[6:9])
-        if args.surah and surah not in args.surah:
-            continue
-        validate_bangla_doc(report, surah, load_json(path), english_docs.get(surah), sources)
-    if not bn_files:
-        report.info('no Bangla overlay files found — English-only annotations')
-    report.info('New schema uses flat Arabic chunks; no clause-size target or clause-boundary fence is applied.')
-    report.dump()
-    sys.exit(1 if report.fails else 0)
+        bn_dir = os.path.join(annotation_dir, 'bn')
+        for surah, en_doc in sorted(english_docs.items()):
+            bn_path = os.path.join(bn_dir, f'surah-{surah:03d}.json')
+            if not os.path.isfile(bn_path):
+                rep.fail(f'surah {surah}: Bangla overlay file is missing: {bn_path}')
+                continue
+            try:
+                bn_doc = load_json(bn_path)
+            except Exception as exc:
+                rep.fail(f'{bn_path}: cannot parse JSON: {exc}')
+                continue
+            if not isinstance(bn_doc, dict):
+                rep.fail(f'{bn_path}: annotation document root must be a JSON object')
+                continue
+            validate_bangla_doc(rep, surah, bn_doc, en_doc, src)
+
+        en_surahs = set(english_docs)
+        for path in sorted(glob.glob(os.path.join(bn_dir, 'surah-*.json'))):
+            surah = int(os.path.basename(path)[6:9])
+            if args.surah and surah not in args.surah:
+                continue
+            if surah not in en_surahs:
+                rep.fail(f'Bangla overlay {path} has no matching English annotation file')
+
+        rep.info('Structural Arabic-word tiling and English/Bangla span identity are hard QA rules. '
+                 'Semantic translation accuracy and nuanced syntactic quality require review; they are not inferred from word overlap.')
+
+    result = rep.as_dict()
+    rep.dump()
+    if args.report:
+        os.makedirs(os.path.dirname(os.path.abspath(args.report)), exist_ok=True)
+        with open(args.report, 'w', encoding='utf-8') as fh:
+            json.dump(result, fh, ensure_ascii=False, indent=2)
+    sys.exit(1 if rep.fails else 0)
 
 
 if __name__ == '__main__':
